@@ -1,0 +1,29 @@
+{
+	"name": "predict_fun_pulse",
+	"module": "index.ts",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"start": "bun run src/index.ts",
+		"format": "biome format --write src/ index.ts",
+		"lint": "biome lint src/ index.ts",
+		"check": "biome check src/ index.ts",
+		"fix": "biome check --write src/ index.ts",
+		"order": "bun run index.ts"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.10",
+		"@types/bun": "latest",
+		"@types/node": "^26.6.11"
+	},
+	"peerDependencies": {
+		"typescript": "^7.0.2"
+	},
+	"dependencies": {
+		"@predictdotfun/sdk": "^1.3.8",
+		"dotenv": "^18.0.10",
+		"ethers": "^6.17.0",
+		"pg": "^8.23.1",
+		"postgres": "^4.3.0"
+	}
+}

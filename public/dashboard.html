@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Predict.fun Pulse — Dashboard</title>
+    <link rel="stylesheet" href="/dashboard.css" />
+  </head>
+  <body>
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <div class="eyebrow">Live trading monitor · UTC</div>
+          <h1>Predict.fun Pulse</h1>
+          <div class="subtle">
+            BTC/USDT 5-minute prediction trading · 180s &amp; 240s snapshots
+          </div>
+        </div>
+        <div class="toolbar">
+          <span class="live-pill">
+            <span class="dot"></span>
+            <span id="network-label">—</span>
+          </span>
+          <span
+            class="refresh-countdown"
+            id="refresh-countdown"
+            title="Auto-refresh countdown"
+          ></span>
+          <button type="button" class="btn" id="refresh-btn">Refresh</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="overview" role="tab">
+          Overview
+        </button>
+        <button class="tab" data-tab="trading" role="tab">Trading</button>
+        <button class="tab" data-tab="predict-orders" role="tab">
+          Predict.fun Orders
+        </button>
+        <button class="tab" data-tab="matches" role="tab">Trade Matches</button>
+        <button class="tab" data-tab="signals" role="tab">Signals</button>
+        <button class="tab" data-tab="performance" role="tab">
+          Performance
+        </button>
+        <button class="tab" data-tab="logs" role="tab">Logs</button>
+      </nav>
+
+      <div id="tab-overview" role="tabpanel">
+        <div class="cards" id="overview-cards">
+          <div class="card">
+            <div class="card-label">Total Orders</div>
+            <div class="card-value accent" id="ov-total">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Total Traded</div>
+            <div class="card-value gold" id="ov-usdt">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">UP Orders</div>
+            <div class="card-value up" id="ov-up">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">DOWN Orders</div>
+            <div class="card-value down" id="ov-down">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-trading" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title" id="trading-title">Live Trades</div>
+            <div class="section-header-right">
+              <div
+                class="mode-toggle"
+                role="group"
+                aria-label="Trading data mode"
+              >
+                <button class="mode-btn active" data-trading-mode="live">
+                  Live
+                </button>
+                <button class="mode-btn" data-trading-mode="paper">
+                  Dry-Run
+                </button>
+              </div>
+              <div class="section-meta" id="trading-meta">—</div>
+            </div>
+          </div>
+          <div class="cards" id="trading-stats"></div>
+          <div class="calib" id="trading-calib"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Created At</th>
+                  <th>Candle TS</th>
+                  <th>Snapshot</th>
+                  <th>Direction</th>
+                  <th>Confidence</th>
+                  <th>Amount (USDT)</th>
+                  <th>Entry Price</th>
+                  <th>Shares</th>
+                  <th>Result</th>
+                  <th>Outcome</th>
+                  <th>Fee</th>
+                  <th>Net PnL</th>
+                  <th>ROI %</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="trading-tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button class="btn btn-sm btn-ghost" id="trading-prev" disabled>
+              ← Prev
+            </button>
+            <div class="page-info" id="trading-page-info"></div>
+            <button class="btn btn-sm btn-ghost" id="trading-next" disabled>
+              Next →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-predict-orders" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="filter-row">
+            <span class="filter-label">Status:</span>
+            <button class="filter-btn active" data-pstatus="OPEN">OPEN</button>
+            <button class="filter-btn" data-pstatus="FILLED">FILLED</button>
+          </div>
+          <div class="section-header">
+            <div class="section-title">Predict.fun Orders</div>
+            <div class="section-meta" id="po-meta">—</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Strategy</th>
+                  <th>Status</th>
+                  <th>Amount</th>
+                  <th>Filled</th>
+                  <th>Hash</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="po-tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button class="btn btn-sm btn-ghost" id="po-prev" disabled>
+              ← Prev
+            </button>
+            <div class="page-info" id="po-page-info"></div>
+            <button class="btn btn-sm btn-ghost" id="po-next" disabled>
+              Next →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-matches" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Trade Matches</div>
+            <div class="section-meta" id="match-meta">—</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Executed At</th>
+                  <th>Market</th>
+                  <th>Outcome</th>
+                  <th>Price</th>
+                  <th>Filled</th>
+                  <th>Tx Hash</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="match-tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button class="btn btn-sm btn-ghost" id="match-prev" disabled>
+              ← Prev
+            </button>
+            <div class="page-info" id="match-page-info"></div>
+            <button class="btn btn-sm btn-ghost" id="match-next" disabled>
+              Next →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-signals" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Signals</div>
+            <div class="section-header-right">
+              <div
+                class="mode-toggle"
+                role="group"
+                aria-label="Signals data mode"
+              >
+                <button class="mode-btn active" data-signals-mode="all">
+                  All
+                </button>
+                <button class="mode-btn" data-signals-mode="live">
+                  Live only
+                </button>
+                <button class="mode-btn" data-signals-mode="paper">
+                  Dry-Run only
+                </button>
+              </div>
+              <div class="section-meta" id="signals-meta">—</div>
+            </div>
+          </div>
+          <div class="cards" id="signals-stats"></div>
+          <div class="calib" id="signals-shadow"></div>
+          <div class="filter-row">
+            <span class="filter-label">Outcome:</span>
+            <select class="log-input" id="signals-outcome">
+              <option value="">All</option>
+              <option value="TRADED">TRADED</option>
+              <option value="SKIPPED">SKIPPED</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="FAILED">FAILED</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Candle TS</th>
+                  <th>Snapshot</th>
+                  <th>Direction</th>
+                  <th>Confidence</th>
+                  <th>Outcome</th>
+                  <th>Reason</th>
+                  <th>Entry</th>
+                  <th>Exp. return</th>
+                  <th>Would-be result</th>
+                  <th>Would-be PnL</th>
+                </tr>
+              </thead>
+              <tbody id="signals-tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button class="btn btn-sm btn-ghost" id="signals-prev" disabled>
+              ← Prev
+            </button>
+            <div class="page-info" id="signals-page-info"></div>
+            <button class="btn btn-sm btn-ghost" id="signals-next" disabled>
+              Next →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-performance" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Trading Performance</div>
+            <div class="section-header-right">
+              <div
+                class="mode-toggle"
+                role="group"
+                aria-label="Performance data mode"
+              >
+                <button class="mode-btn active" data-perf-mode="live">
+                  Live
+                </button>
+                <button class="mode-btn" data-perf-mode="paper">Dry-Run</button>
+              </div>
+              <div class="section-meta" id="perf-meta">—</div>
+            </div>
+          </div>
+
+          <div class="perf-tables">
+            <div class="perf-section" id="perf-calib-section">
+              <div class="perf-section-head">
+                <h3>Win Rate by Confidence</h3>
+                <span>Settled trades only — 5 % confidence buckets</span>
+              </div>
+              <div class="calib" id="perf-calib"></div>
+            </div>
+
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Directional Performance</h3>
+                <span>Settled trades only (WIN / LOSS / PUSH)</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Direction</th>
+                      <th>Signals</th>
+                      <th>Won</th>
+                      <th>Lost</th>
+                      <th>Win Rate</th>
+                      <th>Net PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perf-dir-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Daily Summary</h3>
+                <span>Orders grouped by calendar day (UTC)</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Trades</th>
+                      <th>Wins</th>
+                      <th>Losses</th>
+                      <th>Win Rate</th>
+                      <th>Total P&amp;L</th>
+                      <th>Avg P&amp;L / Trade</th>
+                      <th>Filled USDT</th>
+                      <th>ROI %</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perf-daily-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- ── Hourly Heatmap ── -->
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Hourly Win-Rate Heatmap</h3>
+                <span
+                  >Each cell = one hour · colour = win rate · ★ p&lt;0.05 · ~
+                  p&lt;0.10</span
+                >
+              </div>
+              <div class="hourly-heatmap" id="hourly-heatmap"></div>
+            </div>
+
+            <!-- ── Hourly Breakdown table ── -->
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Hourly Breakdown</h3>
+                <span>Settled trades grouped by hour of placement</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Hour</th>
+                      <th>Trades</th>
+                      <th>Wins</th>
+                      <th>Losses</th>
+                      <th>Win Rate</th>
+                      <th>Loss Rate</th>
+                      <th>Net PnL</th>
+                      <th>Significance</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hourly-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════
+           TAB: Logs
+           ══════════════════════════════════════════════ -->
+      <div id="tab-logs" style="display: none" role="tabpanel">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Logs</div>
+            <div class="section-header-right">
+              <div class="mode-toggle" role="group" aria-label="Logs data mode">
+                <button class="mode-btn active" data-logs-mode="all">
+                  All
+                </button>
+                <button class="mode-btn" data-logs-mode="live">
+                  Live only
+                </button>
+                <button class="mode-btn" data-logs-mode="paper">
+                  Dry-Run only
+                </button>
+              </div>
+              <div class="section-meta" id="logs-meta">—</div>
+            </div>
+          </div>
+          <div class="filter-row">
+            <span class="filter-label">Tag:</span>
+            <select class="log-input" id="logs-tag">
+              <option value="">All</option>
+            </select>
+            <input
+              class="log-input"
+              id="logs-q"
+              type="search"
+              placeholder="Search message or data…"
+            />
+            <label class="filter-label">
+              <input type="checkbox" id="logs-auto" checked /> Auto-refresh 15s
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Tag</th>
+                  <th>Message</th>
+                  <th class="log-data-th">Data</th>
+                </tr>
+              </thead>
+              <tbody id="logs-tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button class="btn btn-sm btn-ghost" id="logs-prev" disabled>
+              ← Prev
+            </button>
+            <div class="page-info" id="logs-page-info"></div>
+            <button class="btn btn-sm btn-ghost" id="logs-next" disabled>
+              Next →
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="modal-backdrop" id="modal" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-header">
+          <div class="modal-title" id="modal-title">Order Details</div>
+          <button class="modal-close" id="modal-close" aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+
+    <script src="/dashboard.js"></script>
+  </body>
+</html>

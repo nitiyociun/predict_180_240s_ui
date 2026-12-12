@@ -1,0 +1,15 @@
+
+node_modules
+.git
+.DS_Store
+.env
+.env.*
+!.env.example
+
+*.log
+*.tsbuildinfo
+
+.cursor
+.biomeignore
+
+data/
