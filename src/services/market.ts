@@ -219,6 +219,7 @@ export interface SkipContext {
 	netShares: number;
 	feeUsdt: number;
 	expectedReturn: number;
+	amountUsdt: number;
 }
 
 /** Thrown when the price/edge rules say not to trade. Not a system failure. */
@@ -271,6 +272,7 @@ export function checkEdge(
 		netShares: fill.netShares,
 		feeUsdt: fill.feeUsdt,
 		expectedReturn,
+		amountUsdt,
 	};
 
 	if (fill.avgPrice > config.maxEntryPrice) {

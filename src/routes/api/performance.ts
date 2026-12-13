@@ -2,6 +2,8 @@ import {
 	getCalibration,
 	getDailySummary,
 	getDirectionalPerformance,
+	getEdgeBreakdown,
+	getEntryPriceBreakdown,
 	getTotalSettledCount,
 } from "../../lib/db";
 import { log } from "../../lib/logger";
@@ -14,6 +16,8 @@ export async function handlePerformanceApi(url: URL): Promise<Response> {
 		const daily = await getDailySummary(dryRun);
 		const totalSettled = await getTotalSettledCount(dryRun);
 		const calibration = await getCalibration(dryRun);
+		const entryPrice = await getEntryPriceBreakdown(dryRun);
+		const edge = await getEdgeBreakdown(dryRun);
 
 		log(
 			"GET /api/performance",
@@ -26,6 +30,8 @@ export async function handlePerformanceApi(url: URL): Promise<Response> {
 			daily,
 			totalSettled,
 			calibration,
+			entryPrice,
+			edge,
 		});
 	} catch (err) {
 		const message =

@@ -1306,6 +1306,8 @@
     async function load() {
       const dirTbody = document.getElementById("perf-dir-tbody");
       const dailyTbody = document.getElementById("perf-daily-tbody");
+      const entryTbody = document.getElementById("perf-entry-tbody");
+      const edgeTbody = document.getElementById("perf-edge-tbody");
       const meta = document.getElementById("perf-meta");
       const calibEl = document.getElementById("perf-calib");
       const heatmapEl = document.getElementById("hourly-heatmap");
@@ -1313,6 +1315,8 @@
 
       dirTbody.innerHTML = loadingRow(DIR_COLS);
       dailyTbody.innerHTML = loadingRow(DAILY_COLS);
+      if (entryTbody) entryTbody.innerHTML = loadingRow(6);
+      if (edgeTbody) edgeTbody.innerHTML = loadingRow(6);
       if (calibEl)
         calibEl.innerHTML =
           '<div class="state-box"><div class="spinner"></div></div>';
@@ -1341,6 +1345,48 @@
 
         // Confidence calibration
         renderCalib(json.calibration || []);
+
+        // Entry Price Breakdown
+        const entryRows = json.entryPrice || [];
+        if (entryTbody) {
+          entryTbody.innerHTML = entryRows.length
+            ? entryRows
+                .map((r) => {
+                  const losses = r.trades - r.wins;
+                  const wr = r.trades > 0 ? r.wins / r.trades : null;
+                  return `<tr>
+                  <td>$${r.entry.toFixed(2)}</td>
+                  <td>${r.trades}</td>
+                  <td><span class="pnl pnl-pos">${r.wins}</span></td>
+                  <td><span class="pnl pnl-neg">${losses}</span></td>
+                  <td>${wr == null ? "—" : (wr * 100).toFixed(1) + "%"}</td>
+                  <td>${pnlSpan(r.net_pnl)}</td>
+                </tr>`;
+                })
+                .join("")
+            : emptyRow(6, "No settled trades yet");
+        }
+
+        // Edge Breakdown
+        const edgeRows = json.edge || [];
+        if (edgeTbody) {
+          edgeTbody.innerHTML = edgeRows.length
+            ? edgeRows
+                .map((r) => {
+                  const losses = r.trades - r.wins;
+                  const wr = r.trades > 0 ? r.wins / r.trades : null;
+                  return `<tr>
+                  <td><span class="badge badge-market">${esc(r.edge_bucket)}</span></td>
+                  <td>${r.trades}</td>
+                  <td><span class="pnl pnl-pos">${r.wins}</span></td>
+                  <td><span class="pnl pnl-neg">${losses}</span></td>
+                  <td>${wr == null ? "—" : (wr * 100).toFixed(1) + "%"}</td>
+                  <td>${pnlSpan(r.net_pnl)}</td>
+                </tr>`;
+                })
+                .join("")
+            : emptyRow(6, "No settled trades yet");
+        }
 
         // Directional Performance
         const dir = json.directional || [];
@@ -1397,6 +1443,8 @@
         dirTbody.innerHTML = errorRow(DIR_COLS, e.message);
         dailyTbody.innerHTML = errorRow(DAILY_COLS, e.message);
         if (calibEl) calibEl.innerHTML = "";
+        if (entryTbody) entryTbody.innerHTML = errorRow(6, e.message);
+        if (edgeTbody) edgeTbody.innerHTML = errorRow(6, e.message);
         if (heatmapEl)
           heatmapEl.innerHTML = `<div class="state-box" style="grid-column:1/-1"><div class="state-icon">⚠️</div><div class="state-msg">${esc(e.message)}</div></div>`;
         if (hourlyTbody)

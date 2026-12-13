@@ -75,13 +75,13 @@ interface ActualFill {
  */
 async function findActualFill(job: SettlementJob): Promise<ActualFill | null> {
 	try {
-		const wanted = job.orderHash.toLowerCase();
+		const wantedMarket = Number(job.marketId);
 		const matches: PredictMatch[] = [];
 		let cursor: string | undefined;
 		for (let page = 0; page < MATCH_PAGES; page++) {
 			const res = await fetchMatches(cursor);
 			for (const m of res.data ?? []) {
-				if (m.taker?.hash?.toLowerCase() === wanted) matches.push(m);
+				if (Number(m.market?.id) === wantedMarket) matches.push(m);
 			}
 			if (matches.length || !res.cursor) break;
 			cursor = res.cursor;
@@ -100,12 +100,20 @@ async function findActualFill(job: SettlementJob): Promise<ActualFill | null> {
 		let weighted = 0;
 		for (const m of matches) {
 			const p = dec(m.priceExecuted);
-			const w = dec(m.amountFilled) || 1;
+			const w = dec(m.amountFilled);
 			if (!(p > 0 && p < 1)) {
 				log("SETTLE", "Unexpected priceExecuted — using expected fill", {
 					candle_open_ts: job.candleOpenTs,
 					recordId: job.recordId,
 					priceExecuted: m.priceExecuted,
+				});
+				return null;
+			}
+			if (!(w > 0)) {
+				log("SETTLE", "Unexpected amountFilled — using expected fill", {
+					candle_open_ts: job.candleOpenTs,
+					recordId: job.recordId,
+					amountFilled: m.amountFilled,
 				});
 				return null;
 			}

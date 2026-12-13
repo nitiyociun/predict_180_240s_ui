@@ -12,7 +12,7 @@ docker run --rm -it \
   -v "$HOME/.reverhost:/root/.reverhost" \
   -w /workspace \
   node:22-alpine sh -c \
-  "npx ezhst deploy --project project-1d2aebe69f --app predict-fun-pulse-3a2935f1 -y"
+  "npx ezhst deploy --project project-1d2aebe69f --app predict-fun-pulse-3a2935f1"
   
 rever deploy --project project-1d2aebe69f --app predict-fun-pulse-v2-88a0c569
 

@@ -249,6 +249,7 @@ async function processSignal(
 				feeUsdt: fill.feeUsdt,
 				expectedReturn:
 					(confidence * fill.netShares - fill.costUsdt) / fill.costUsdt,
+				amountUsdt: config.orderAmountMinUsdt,
 			});
 		}
 
@@ -368,6 +369,7 @@ async function processSignal(
 				net_shares: err.context.netShares,
 				fee_usdt: err.context.feeUsdt,
 				expected_return: err.context.expectedReturn,
+				amount_usdt: err.context.amountUsdt,
 			});
 			return reject(422, err.message);
 		}

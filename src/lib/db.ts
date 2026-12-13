@@ -702,3 +702,76 @@ export async function settleShadow(
 ): Promise<void> {
 	await sql`UPDATE signals SET shadow_status = ${status}, shadow_net_pnl = ${pnl}, shadow_resolved_at = ${new Date().toISOString()} WHERE id = ${id}`;
 }
+
+export interface EntryPriceBucketRow {
+	entry: number;
+	trades: number;
+	wins: number;
+	net_pnl: number;
+}
+
+export async function getEntryPriceBreakdown(
+	dryRun: boolean,
+): Promise<EntryPriceBucketRow[]> {
+	const dryRunInt = dryRun ? 1 : 0;
+	const rows = await sql<
+		{ entry: string; trades: string; wins: string; net_pnl: number }[]
+	>`
+    SELECT
+      ROUND((entry_price_per_share::numeric / 1e18)::numeric, 2) AS entry,
+      COUNT(*)                                                    AS trades,
+      SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)     AS wins,
+      SUM(net_pnl_usdt::numeric)                                  AS net_pnl
+    FROM orders
+    WHERE dry_run = ${dryRunInt}
+      AND result_status IN ('WIN', 'LOSS')
+      AND entry_price_per_share IS NOT NULL
+    GROUP BY 1
+    ORDER BY 1
+  `;
+	return rows.map((r) => ({
+		entry: Number(r.entry),
+		trades: Number(r.trades),
+		wins: Number(r.wins),
+		net_pnl: Number(r.net_pnl),
+	}));
+}
+
+export interface EdgeBucketRow {
+	edge_bucket: string;
+	trades: number;
+	wins: number;
+	net_pnl: number;
+}
+
+export async function getEdgeBreakdown(
+	dryRun: boolean,
+): Promise<EdgeBucketRow[]> {
+	const dryRunInt = dryRun ? 1 : 0;
+	const rows = await sql<
+		{ edge_bucket: string; trades: string; wins: string; net_pnl: number }[]
+	>`
+    SELECT
+      CASE
+        WHEN expected_return < 0.02 THEN '<2%'
+        WHEN expected_return < 0.05 THEN '2–5%'
+        WHEN expected_return < 0.10 THEN '5–10%'
+        ELSE '>=10%'
+      END                                                        AS edge_bucket,
+      COUNT(*)                                                   AS trades,
+      SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)    AS wins,
+      SUM(net_pnl_usdt::numeric)                                 AS net_pnl
+    FROM orders
+    WHERE dry_run = ${dryRunInt}
+      AND result_status IN ('WIN', 'LOSS')
+      AND expected_return IS NOT NULL
+    GROUP BY 1
+    ORDER BY 1
+  `;
+	return rows.map((r) => ({
+		edge_bucket: r.edge_bucket,
+		trades: Number(r.trades),
+		wins: Number(r.wins),
+		net_pnl: Number(r.net_pnl),
+	}));
+}

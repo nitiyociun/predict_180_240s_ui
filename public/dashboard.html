@@ -339,6 +339,55 @@
               </div>
             </div>
 
+            <!-- ── Entry Price Breakdown ── -->
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Win Rate by Entry Price</h3>
+                <span
+                  >Settled trades grouped by average fill price (rounded to
+                  $0.01)</span
+                >
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Entry Price</th>
+                      <th>Trades</th>
+                      <th>Wins</th>
+                      <th>Losses</th>
+                      <th>Win Rate</th>
+                      <th>Net PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perf-entry-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- ── Edge Breakdown ── -->
+            <div class="perf-section">
+              <div class="perf-section-head">
+                <h3>Win Rate by Expected Edge</h3>
+                <span>Settled trades grouped by expected return at entry</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Edge Bucket</th>
+                      <th>Trades</th>
+                      <th>Wins</th>
+                      <th>Losses</th>
+                      <th>Win Rate</th>
+                      <th>Net PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perf-edge-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
             <!-- ── Hourly Heatmap ── -->
             <div class="perf-section">
               <div class="perf-section-head">
