@@ -9,7 +9,8 @@
 		"lint": "biome lint src/ index.ts",
 		"check": "biome check src/ index.ts",
 		"fix": "biome check --write src/ index.ts",
-		"order": "bun run index.ts"
+		"order": "bun run index.ts",
+		"close": "bun run scripts/close-position.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.10",

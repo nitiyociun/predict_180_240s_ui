@@ -16,6 +16,20 @@ docker run --rm -it \
   
 rever deploy --project project-1d2aebe69f --app predict-fun-pulse-v2-88a0c569
 
+docker run --rm \
+  -e TARGET_DATABASE_URL="$TARGET_DATABASE_URL" \
+  -v "$PWD/data/backup:/backup:ro" \
+  postgres:17.12 \
+  pg_restore \
+    --clean \
+    --if-exists \
+    --no-owner \
+    --no-privileges \
+    --exit-on-error \
+    --verbose \
+    -d "$TARGET_DATABASE_URL" \
+    /backup/predict_db_dry_run-2026-12-13-1797177254.dump
+
 find src -type f -name "*.ts" | sort | while read f; do echo "===== $f ====="; cat "$f"; echo; done
 find . \
   -type d \( -name node_modules -o -name .git \) -prune -o \

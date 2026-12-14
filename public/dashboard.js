@@ -58,6 +58,38 @@
   let refreshSecsLeft = REFRESH_SECS;
   const countdownEl = document.getElementById("refresh-countdown");
 
+  function parseWindowIntervalSec(slug) {
+    const m = String(slug || "").match(/-(\d+)([mh])$/i);
+    if (!m) return 300;
+    const val = Number(m[1]);
+    return m[2].toLowerCase() === "h" ? val * 3600 : val * 60;
+  }
+
+  function renderCurrentWindow() {
+    const pill = document.getElementById("current-window-pill");
+    const slugEl = document.getElementById("current-window-slug");
+    const timerEl = document.getElementById("current-window-timer");
+    if (!pill || !slugEl || !timerEl) return;
+
+    const slug = state.seriesSlug || "btc-updown-5m";
+    const intervalSec = parseWindowIntervalSec(slug);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const windowStartSec = Math.floor(nowSec / intervalSec) * intervalSec;
+    const remainingSec = Math.max(0, windowStartSec + intervalSec - nowSec);
+    const fullSlug = `${slug}-${windowStartSec}`;
+
+    slugEl.textContent = fullSlug;
+    pill.href = `https://predict.fun/market/${encodeURIComponent(fullSlug)}`;
+
+    const h = Math.floor(remainingSec / 3600);
+    const m = Math.floor((remainingSec % 3600) / 60);
+    const s = remainingSec % 60;
+    timerEl.textContent =
+      h > 0
+        ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+        : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
   function renderCountdown() {
     if (!countdownEl) return;
     const m = Math.floor(refreshSecsLeft / 60);
@@ -73,12 +105,14 @@
       return;
     }
     renderCountdown();
+    renderCurrentWindow();
   }
 
   // Single interval — ticks every second, fires page reload at 0.
   // renderCountdown() shows the initial "10:00" immediately without
   // decrementing, then the interval decrements from the next tick on.
   renderCountdown();
+  renderCurrentWindow();
   const globalRefreshTimer = setInterval(tickCountdown, 1000);
 
   // Manual refresh button — resets the countdown and reloads.
@@ -231,6 +265,12 @@
     return `<tr><td colspan="${cols}"><div class="state-box"><div class="state-icon">⚠️</div><div class="state-msg">${esc(msg)}</div></div></td></tr>`;
   }
 
+  function setReloadLoading(btn, loading) {
+    if (!btn) return;
+    btn.disabled = loading;
+    btn.classList.toggle("is-loading", loading);
+  }
+
   function detail(key, val) {
     return `<div class="detail-item"><div class="detail-key">${esc(key)}</div><div class="detail-val">${nullDash(val)}</div></div>`;
   }
@@ -238,6 +278,7 @@
   function resultBadge(r) {
     if (r === "WIN") return '<span class="badge badge-up">WIN</span>';
     if (r === "LOSS") return '<span class="badge badge-down">LOSS</span>';
+    if (r === "EXITED") return '<span class="badge badge-market">EXITED</span>';
     if (r === "PUSH") return '<span class="badge badge-market">PUSH</span>';
     if (r === "UNFILLED")
       return '<span class="badge badge-market">UNFILLED</span>';
@@ -362,7 +403,10 @@
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
       const ov = json.overview;
-      if (json.seriesSlug) state.seriesSlug = json.seriesSlug;
+      if (json.seriesSlug) {
+        state.seriesSlug = json.seriesSlug;
+        renderCurrentWindow();
+      }
       document.getElementById("ov-total").textContent = ov.totalOrders;
       document.getElementById("ov-usdt").textContent =
         ov.totalUsdt.toFixed(2) + " USDT";
@@ -423,6 +467,7 @@
       detail("ROI Percentage", nullDash(o.roi_pct)) +
       detail("Resolved At", fmt(o.resolved_at)) +
       "</div>" +
+      '<div id="modal-exit-monitor"></div>' +
       tradeContextHtml(o) +
       '<div class="section-subtitle">Logs for this candle</div>' +
       '<div class="modal-logs" id="modal-logs">Loading…</div>';
@@ -430,7 +475,7 @@
       o.dry_run === 1 ? "Paper Trade Details" : "Live Trade Details",
       html,
     );
-    loadModalLogs(o.candle_open_ts);
+    loadModalLogs(o.candle_open_ts, o.id);
   }
 
   function tradeContextHtml(o) {
@@ -515,13 +560,48 @@
     );
   }
 
-  async function loadModalLogs(candleTs) {
+  function renderModalExitMonitor(logs, orderId) {
+    const container = document.getElementById("modal-exit-monitor");
+    if (!container || !Array.isArray(logs)) return;
+
+    const exitState = {};
+    let hasExit = false;
+    for (const l of logs.slice().reverse()) {
+      if (l.tag !== "EXIT" || !l.data) continue;
+      let d;
+      try {
+        d = JSON.parse(l.data);
+      } catch {
+        continue;
+      }
+      if (d.recordId && orderId && d.recordId !== orderId) continue;
+      hasExit = true;
+      Object.assign(exitState, d);
+    }
+    if (!hasExit) return;
+
+    container.innerHTML =
+      '<div class="section-subtitle">Exit / Stop-Loss Monitor</div>' +
+      '<div class="detail-grid">' +
+      detail("Exit Status", nullDash(exitState.status)) +
+      detail("Exit Reason", nullDash(exitState.reason)) +
+      detail("UT Bot Signal (S)", numFmt(exitState.S, 2)) +
+      detail("Exit Level (BTC)", numFmt(exitState.exitLevel, 2)) +
+      detail("Exit BTC Price", numFmt(exitState.btcPrice, 2)) +
+      detail("Exit Share Price", numFmt(exitState.shareSellPrice, 4)) +
+      detail("Exit Order ID", nullDash(exitState.exitOrderId)) +
+      detail("Exit At", fmt(exitState.exitAt)) +
+      "</div>";
+  }
+
+  async function loadModalLogs(candleTs, orderId) {
     const el = document.getElementById("modal-logs");
     if (!el) return;
     try {
       const res = await fetch("/api/logs?ref=" + encodeURIComponent(candleTs));
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
+      renderModalExitMonitor(json.logs, orderId);
       el.textContent = json.logs.length
         ? json.logs
             .slice()
@@ -570,9 +650,11 @@
       const isLive = state.tradingMode === "live";
       const endpoint = isLive ? "/api/live-trades" : "/api/paper-trades";
       const titleEl = document.getElementById("trading-title");
+      const reloadBtn = $("reload");
       if (titleEl)
         titleEl.textContent = isLive ? "Live Trades" : "Paper Trades (Dry-Run)";
 
+      setReloadLoading(reloadBtn, true);
       $("tbody").innerHTML = loadingRow(COLS);
       try {
         const res = await fetch(endpoint + "?page=" + page);
@@ -653,6 +735,8 @@
           .join("");
       } catch (e) {
         $("tbody").innerHTML = errorRow(COLS, e.message);
+      } finally {
+        setReloadLoading(reloadBtn, false);
       }
     }
 
@@ -670,6 +754,7 @@
       page++;
       load();
     });
+    $("reload")?.addEventListener("click", () => load());
 
     return { load };
   })();
@@ -912,6 +997,8 @@
     }
 
     async function load() {
+      const reloadBtn = $("reload");
+      setReloadLoading(reloadBtn, true);
       $("tbody").innerHTML = loadingRow(COLS);
       const params = new URLSearchParams({ page });
       if ($("outcome").value) params.set("outcome", $("outcome").value);
@@ -993,6 +1080,8 @@
           : emptyRow(COLS, "No signals yet");
       } catch (e) {
         $("tbody").innerHTML = errorRow(COLS, esc(e.message));
+      } finally {
+        setReloadLoading(reloadBtn, false);
       }
     }
 
@@ -1008,6 +1097,7 @@
       page = 0;
       load();
     });
+    $("reload")?.addEventListener("click", () => load());
     return { load };
   })();
 
@@ -1057,6 +1147,8 @@
     }
 
     async function load() {
+      const reloadBtn = $("reload");
+      setReloadLoading(reloadBtn, true);
       try {
         const res = await fetch(logsUrl());
         const json = await res.json();
@@ -1098,6 +1190,8 @@
           : emptyRow(4, "No logs found");
       } catch (e) {
         $("tbody").innerHTML = errorRow(4, esc(e.message));
+      } finally {
+        setReloadLoading(reloadBtn, false);
       }
     }
 
@@ -1137,6 +1231,7 @@
     });
 
     $("auto").addEventListener("change", () => sync(active));
+    $("reload")?.addEventListener("click", () => load());
 
     return { load, sync };
   })();
@@ -1489,6 +1584,7 @@
     }
     if (savedTab && TABS.includes(savedTab)) {
       activateTab(savedTab);
+      if (savedTab !== "overview") loadDashboard();
     } else {
       activateTab("overview");
     }

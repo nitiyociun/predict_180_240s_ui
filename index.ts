@@ -1,15 +1,10 @@
-import { config } from "./src/lib/config";
-import { insertOrder } from "./src/lib/db";
-import { log } from "./src/lib/logger";
-import {
-	computeDryRunAmounts,
-	getActiveMarketForDryRun,
-	scheduleDryRunSettlement,
-} from "./src/services/dry-run";
-import { placeOrder } from "./src/services/order";
+import { ApplicationContainer } from "./src/app/ApplicationContainer";
+import { TradingIdentity } from "./src/domain/TradingIdentity";
+import type { Direction } from "./src/domain/types";
 
-const direction = Bun.argv[2]?.toUpperCase();
-const amount = Bun.argv[3] ?? config.orderAmountUsdt;
+const direction = Bun.argv[2]?.toUpperCase() as Direction | undefined;
+const app = new ApplicationContainer();
+const amount = Bun.argv[3] ?? String(app.config.orderAmountMinUsdt);
 
 if (direction !== "UP" && direction !== "DOWN") {
 	console.error("Usage: bun run order <UP|DOWN> [amount]");
@@ -21,20 +16,18 @@ if (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0) {
 	process.exit(1);
 }
 
-if (config.dryRun) {
-	log("CLI", `DRY_RUN=true — simulating ${direction} order for ${amount} USDT`);
+const mode = TradingIdentity.modeFromDryRun(app.config.dryRun);
+const executor = app.executors.forMode(mode);
 
-	const {
-		market,
-		outcome: _outcome,
-		endsAt,
-	} = await getActiveMarketForDryRun(direction);
-	const amounts = await computeDryRunAmounts(market, amount, direction);
+app.logger.log(
+	"CLI",
+	`${app.config.dryRun ? "DRY_RUN=true — simulating" : "Placing"} ${direction} order for ${amount} USDT`,
+);
 
-	const orderId = crypto.randomUUID();
-	const orderHash = crypto.randomUUID();
+try {
+	const result = await executor.executeBuy({ direction, amount });
 
-	const recordId = insertOrder({
+	const recordId = await app.orderRepo.insertOrder({
 		event: "cli.manual",
 		candle_open_ts: 0,
 		snapshot_seconds: 0,
@@ -43,36 +36,43 @@ if (config.dryRun) {
 		confidence: 0,
 		threshold: 0,
 		order_amount_usdt: amount,
-		order_id: orderId,
-		order_hash: orderHash,
-		execution_data: { orderId, orderHash },
-		dry_run: true,
-		entry_price_per_share: amounts.entryPricePerShare,
-		shares_bought: amounts.sharesBought,
-		market_ends_at: endsAt,
+		order_id: result.orderId,
+		order_hash: result.orderHash,
+		execution_data: { orderId: result.orderId, orderHash: result.orderHash },
+		dry_run: result.dryRun,
+		entry_price_per_share: result.entryPricePerShare,
+		shares_bought: result.sharesBought,
+		market_ends_at: result.endsAt,
+		market_id: String(result.marketId),
+		fee_usdt: result.feeUsdt.toFixed(6),
 	});
 
-	scheduleDryRunSettlement(
+	app.settlementService.schedule({
 		recordId,
-		market.id,
+		candleOpenTs: 0,
+		dryRun: result.dryRun,
+		orderHash: result.orderHash,
+		marketId: result.marketId,
 		direction,
-		amounts.sharesBought,
-		market.feeRateBps,
-		amount,
-		endsAt,
-	);
+		sharesBought: result.sharesBought,
+		feeUsdt: result.feeUsdt,
+		feeRateBps: result.context.feeRateBps,
+		expectedPrice: Number(result.entryPricePerShare) / 1e18,
+		amountUsdt: amount,
+		endsAt: result.endsAt,
+	});
 
-	log("CLI", "Paper trade recorded", {
+	app.logger.log("CLI", "Order recorded", {
 		recordId,
 		direction,
 		amount,
-		entryPricePerShare: amounts.entryPricePerShare,
-		sharesBought: amounts.sharesBought,
-		endsAt,
+		dryRun: result.dryRun,
+		entryPricePerShare: result.entryPricePerShare,
+		sharesBought: result.sharesBought,
+		endsAt: result.endsAt,
 	});
-} else {
-	placeOrder(direction, amount).catch((err: unknown) => {
-		console.error(err instanceof Error ? err.message : err);
-		process.exit(1);
-	});
+} catch (err: unknown) {
+	console.error(err instanceof Error ? err.message : err);
+	await app.db.close();
+	process.exit(1);
 }

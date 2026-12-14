@@ -1,0 +1,141 @@
+import type {
+	ActualFill,
+	CalibrationRow,
+	DailySummaryRow,
+	DashboardOverview,
+	DbLog,
+	DbOrder,
+	DbSignal,
+	DirectionalPerfRow,
+	EdgeBucketRow,
+	EntryPriceBucketRow,
+	HourlyPerfRow,
+	OrderRecord,
+	PaperTradeStats,
+	PendingExitMonitor,
+	PendingSettlement,
+	PendingShadow,
+	SignalRecord,
+	SignalStats,
+} from "../../domain/types";
+
+export interface IOrderRepository {
+	insertOrder(record: OrderRecord): Promise<string>;
+	updateActualFill(id: string, f: ActualFill): Promise<void>;
+	settleOrder(
+		id: string,
+		result_status: string,
+		resolved_outcome: string,
+		gross_payout_usdt: string,
+		fee_usdt: string,
+		net_pnl_usdt: string,
+		roi_pct: string,
+	): Promise<void>;
+	hasOrderForCandle(candleOpenTs: number, dryRun: boolean): Promise<boolean>;
+	getOrders(
+		limit?: number,
+		offset?: number,
+		dryRun?: boolean | null,
+	): Promise<DbOrder[]>;
+	getOrderCount(dryRun?: boolean | null): Promise<number>;
+	getTrades(
+		dryRun: boolean,
+		limit?: number,
+		offset?: number,
+	): Promise<DbOrder[]>;
+	getTradesNewerThan(
+		dryRun: boolean,
+		sinceCreatedAt: string,
+		limit?: number,
+	): Promise<DbOrder[]>;
+	getTradesBefore(
+		dryRun: boolean,
+		beforeCreatedAt: string,
+		limit: number,
+	): Promise<DbOrder[]>;
+	getTradeCount(dryRun: boolean): Promise<number>;
+	getTradeStats(dryRun: boolean): Promise<PaperTradeStats>;
+	getPendingSettlements(): Promise<PendingSettlement[]>;
+	getOrderSettlementState(id: string): Promise<{
+		result_status: string | null;
+	} | null>;
+	getPendingExitMonitors(): Promise<PendingExitMonitor[]>;
+	getOverview(dryRun?: boolean): Promise<DashboardOverview>;
+}
+
+export interface ISignalRepository {
+	insertSignal(record: SignalRecord): Promise<string>;
+	getSignals(
+		limit: number,
+		offset: number,
+		outcome?: string,
+		dryRun?: boolean | null,
+	): Promise<{ rows: DbSignal[]; total: number }>;
+	getSignalsNewerThan(
+		sinceCreatedAt: string,
+		outcome?: string,
+		dryRun?: boolean | null,
+		limit?: number,
+	): Promise<DbSignal[]>;
+	getSignalsBefore(
+		beforeCreatedAt: string,
+		limit: number,
+		outcome?: string,
+		dryRun?: boolean | null,
+	): Promise<DbSignal[]>;
+	getSignalStats(dryRun?: boolean | null): Promise<SignalStats>;
+	getPendingShadows(): Promise<PendingShadow[]>;
+	settleShadow(id: string, status: string, pnl: number): Promise<void>;
+}
+
+export interface ILogRepository {
+	startPruneSchedule(): void;
+	stopPruneSchedule(): void;
+	insertLog(
+		ts: string,
+		tag: string,
+		message: string,
+		data: string | null,
+		ref?: string | null,
+		dryRun?: boolean | null,
+	): Promise<void>;
+	pruneLogs(): Promise<void>;
+	getLogTags(dryRun?: boolean | null): Promise<string[]>;
+	getLogs(
+		limit: number,
+		offset: number,
+		tag?: string,
+		search?: string,
+		ref?: string,
+		dryRun?: boolean | null,
+	): Promise<{ rows: DbLog[]; total: number }>;
+	getLogsNewerThan(
+		afterId: number,
+		tag?: string,
+		search?: string,
+		ref?: string,
+		dryRun?: boolean | null,
+		limit?: number,
+	): Promise<DbLog[]>;
+	getLogsBefore(
+		beforeId: number,
+		limit: number,
+		tag?: string,
+		search?: string,
+		ref?: string,
+		dryRun?: boolean | null,
+	): Promise<DbLog[]>;
+}
+
+export interface IAnalyticsRepository {
+	getCalibration(dryRun: boolean, sinceMs?: number): Promise<CalibrationRow[]>;
+	getDirectionalPerformance(dryRun: boolean): Promise<DirectionalPerfRow[]>;
+	getDailySummary(dryRun: boolean): Promise<DailySummaryRow[]>;
+	getTotalSettledCount(dryRun: boolean): Promise<number>;
+	getHourlyPerformance(
+		dryRun: boolean,
+		sinceMs?: number,
+	): Promise<HourlyPerfRow[]>;
+	getEntryPriceBreakdown(dryRun: boolean): Promise<EntryPriceBucketRow[]>;
+	getEdgeBreakdown(dryRun: boolean): Promise<EdgeBucketRow[]>;
+}
