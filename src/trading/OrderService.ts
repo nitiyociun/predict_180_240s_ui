@@ -3,6 +3,7 @@ import { TradingIdentity } from "../domain/TradingIdentity";
 import type {
 	Direction,
 	LivePredictionPayload,
+	PythonPredictionPayload,
 	SignalOutcome,
 	SignalRecord,
 } from "../domain/types";
@@ -22,6 +23,44 @@ import type { ExitMonitorService } from "./ExitMonitorService";
 import type { SettlementService } from "./SettlementService";
 import type { SignalGateService } from "./SignalGateService";
 import type { WindowGuard } from "./WindowGuard";
+
+export function buildConsensusSignal(
+	payload: PythonPredictionPayload,
+): LivePredictionPayload | null {
+	const predictions = Object.values(payload.predictions_by_model);
+	if (predictions.length < 2) return null;
+	const direction = predictions[0]?.predict_direction;
+	if (
+		(direction !== "UP" && direction !== "DOWN") ||
+		predictions.some((prediction) => prediction.predict_direction !== direction)
+	) {
+		return null;
+	}
+	return {
+		event: payload.event,
+		timestamp_utc: payload.timestamp_utc,
+		candle_open_ts: payload.candle_open_ts,
+		snapshot_seconds: payload.snapshot_seconds,
+		predict_direction: direction,
+		probability_up:
+			predictions.reduce(
+				(sum, prediction) => sum + prediction.probability_up,
+				0,
+			) / predictions.length,
+		confidence: Math.min(
+			...predictions.map((prediction) => prediction.confidence),
+		),
+		threshold: Math.max(
+			...predictions.map((prediction) => prediction.threshold),
+		),
+		model_type: [
+			...new Set(predictions.map((prediction) => prediction.model_type)),
+		].join(","),
+		price_usdt: payload.price_usdt ?? 0,
+		snapshot_price_usdt: payload.price_usdt ?? 0,
+		candle_open_price: payload.candle_open_price ?? null,
+	};
+}
 
 export interface ProcessSignalResponse {
 	status: number;
@@ -43,6 +82,98 @@ export class OrderService {
 		private readonly exitMonitorService: ExitMonitorService,
 		private readonly logger: AppLogger,
 	) {}
+
+	processPythonPrediction(payload: PythonPredictionPayload): Promise<void> {
+		return this.processMultiModelPrediction(
+			payload,
+			"python-cli",
+			Date.now(),
+		).then(() => undefined);
+	}
+
+	async processMultiModelPrediction(
+		payload: PythonPredictionPayload,
+		ip: string,
+		receivedAt: number,
+	): Promise<ProcessSignalResponse> {
+		return this.logger.withContext(
+			{
+				ref: String(payload.candle_open_ts),
+				candleOpenTs: payload.candle_open_ts,
+				snapshotSeconds: payload.snapshot_seconds,
+			},
+			async () => {
+				const acceptedEntries = Object.entries(
+					payload.predictions_by_model,
+				).filter(
+					([modelName]) =>
+						this.config.livePredictionsModelAllowlist.size === 0 ||
+						this.config.livePredictionsModelAllowlist.has(modelName),
+				);
+				const acceptedPredictions = Object.fromEntries(acceptedEntries);
+				for (const [modelName, model] of acceptedEntries) {
+					this.logger.log(
+						"LIVE_PREDICTION",
+						`Model prediction received: ${modelName} ${model.predict_direction}`,
+						{
+							timestamp_utc: payload.timestamp_utc,
+							candle_open_ts: payload.candle_open_ts,
+							snapshot_seconds: payload.snapshot_seconds,
+							price_usdt: payload.price_usdt,
+							candle_open_price: payload.candle_open_price,
+							model_name: modelName,
+							model_type: model.model_type,
+							direction: model.predict_direction,
+							probability_up: model.probability_up,
+							probability_down: model.probability_down,
+							confidence: model.confidence,
+							threshold: model.threshold,
+						},
+					);
+				}
+				const acceptedPayload: PythonPredictionPayload = {
+					event: payload.event,
+					timestamp_utc: payload.timestamp_utc,
+					candle_open_ts: payload.candle_open_ts,
+					snapshot_seconds: payload.snapshot_seconds,
+					price_usdt: payload.price_usdt,
+					candle_open_price: payload.candle_open_price,
+					predictions_by_model: acceptedPredictions,
+				};
+				const body = buildConsensusSignal(acceptedPayload);
+				if (!body) {
+					return {
+						status: 200,
+						body: {
+							success: true,
+							logged_models: acceptedEntries.map(([name]) => name),
+							order_placed: false,
+						},
+					};
+				}
+				const result = await this.processSignal(body, ip, receivedAt);
+				if (result.status >= 400) {
+					this.logger.warn(
+						"POST /order",
+						"Consensus prediction did not place an order",
+						{
+							status: result.status,
+							response: result.body,
+							candle_open_ts: payload.candle_open_ts,
+						},
+					);
+				}
+				return {
+					status: result.status,
+					body: {
+						...result.body,
+						logged_models: acceptedEntries.map(([name]) => name),
+						order_placed: result.status < 400,
+					},
+				};
+			},
+		);
+	}
 
 	private configSnapshot(feeRateBps?: number): string {
 		return JSON.stringify({
@@ -79,6 +210,14 @@ export class OrderService {
 			body?.candle_open_ts ?? "unknown",
 			() => this.executeSignalPipeline(body, identity, ip, receivedAt),
 			identity.dryRun,
+			{
+				candleOpenTs: Number.isSafeInteger(body?.candle_open_ts)
+					? body.candle_open_ts
+					: null,
+				snapshotSeconds: Number.isInteger(body?.snapshot_seconds)
+					? body.snapshot_seconds
+					: null,
+			},
 		);
 	}
 

@@ -703,22 +703,38 @@ a.candle-ts-link:hover {
 }
 
 /* ── Log rendering ───────────────────────────────────────── */
-/* The data column in the logs table must never blow out the layout on
-   narrow screens. The td is capped, the inner div wraps, and on mobile
-   we collapse the column entirely so only Time/Tag/Message show. */
+.logs-table {
+  min-width: 1280px;
+  table-layout: fixed;
+}
+
+.logs-col-time { width: 90px; }
+.logs-col-created { width: 110px; }
+.logs-col-candle { width: 145px; }
+.logs-col-tag { width: 130px; }
+.logs-col-message { width: 340px; }
+.logs-col-data { width: 370px; }
+
+.logs-table td:nth-child(-n + 5) {
+  white-space: nowrap;
+}
+
+.logs-table td.log-msg,
+.logs-table td.log-data-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .log-data {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   color: var(--muted);
   white-space: normal;
-  word-break: break-word;
   overflow-wrap: anywhere;
-  max-width: min(480px, 40vw);
   line-height: 1.7;
 }
 
 td.log-data-cell {
-  max-width: min(480px, 40vw);
   overflow: hidden;
 }
 

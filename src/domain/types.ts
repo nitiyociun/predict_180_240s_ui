@@ -95,6 +95,30 @@ export interface LivePredictionPayload {
 	candle_open_price: number | null;
 }
 
+export interface PythonModelPrediction {
+	model_name: string;
+	model_type: string;
+	predict_direction: string;
+	probability_up: number;
+	probability_down: number;
+	confidence: number;
+	threshold: number;
+	edge_up?: number | null;
+	edge_down?: number | null;
+}
+
+export interface PythonPredictionPayload {
+	event: "live_prediction.created";
+	timestamp_utc: string;
+	candle_open_ts: number;
+	snapshot_seconds: number;
+	price_usdt?: number | null;
+	candle_open_price?: number | null;
+	ask_up?: number | null;
+	ask_down?: number | null;
+	predictions_by_model: Record<string, PythonModelPrediction>;
+}
+
 export interface OrderRecord {
 	event: string;
 	candle_open_ts: number;
@@ -245,11 +269,14 @@ export interface PaperTradeStats {
 export interface DbLog {
 	id: number;
 	ts: string;
+	created_at: string;
 	tag: string;
 	message: string;
 	data: string | null;
 	ref: string | null;
 	dry_run: number | null;
+	candle_open_ts: number | null;
+	snapshot_seconds: number | null;
 }
 
 export interface CalibrationRow {

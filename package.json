@@ -5,6 +5,7 @@
 	"private": true,
 	"scripts": {
 		"start": "bun run src/index.ts",
+		"worker": "bun run src/worker.ts",
 		"format": "biome format --write src/ index.ts",
 		"lint": "biome lint src/ index.ts",
 		"check": "biome check src/ index.ts",

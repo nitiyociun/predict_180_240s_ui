@@ -153,6 +153,8 @@
             : `<span class="ld-false">false</span>`;
         } else if (typeof v === "number") {
           valHtml = `<span class="ld-num">${esc(String(v))}</span>`;
+        } else if (typeof v === "object") {
+          valHtml = `<span class="ld-json">${esc(JSON.stringify(v) ?? String(v))}</span>`;
         } else {
           valHtml = `<span class="ld-str">${esc(String(v))}</span>`;
         }
@@ -1181,15 +1183,16 @@
                 (l) =>
                   `<tr>
                 <td>${fmtSmart(l.ts)}</td>
+                <td>${l.candle_open_ts == null ? "—" : candleTsLink(l.candle_open_ts)}</td>
                 <td><span class="badge tag-badge">${esc(l.tag)}</span></td>
                 <td class="log-msg"><span class="badge ${msgClass(l.message)}" style="white-space:normal">${esc(l.message)}</span></td>
                 <td class="log-data-cell"><div class="log-data">${renderLogData(l.data)}</div></td>
               </tr>`,
               )
               .join("")
-          : emptyRow(4, "No logs found");
+          : emptyRow(5, "No logs found");
       } catch (e) {
-        $("tbody").innerHTML = errorRow(4, esc(e.message));
+        $("tbody").innerHTML = errorRow(5, esc(e.message));
       } finally {
         setReloadLoading(reloadBtn, false);
       }

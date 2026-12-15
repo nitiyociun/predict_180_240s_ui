@@ -55,7 +55,10 @@ CREATE TABLE IF NOT EXISTS logs (
   message TEXT             NOT NULL,
   data    TEXT,
   ref     TEXT,
-  dry_run INTEGER
+  dry_run INTEGER,
+  candle_open_ts BIGINT,
+  snapshot_seconds INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_logs_tag_id  ON logs (tag, id);

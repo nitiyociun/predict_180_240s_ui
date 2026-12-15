@@ -1,6 +1,6 @@
 # predict_fun_pulse
 
-Bun HTTP server that receives live BTC prediction signals and places orders on [Predict.fun](https://predict.fun).
+Bun application that runs the independent Python BTC prediction CLI and places orders on [Predict.fun](https://predict.fun). The authenticated `POST /order` route remains available for external integrations.
 
 ## Setup
 
@@ -15,6 +15,8 @@ docker run --rm -it \
   "npx ezhst deploy --project project-1d2aebe69f --app predict-fun-pulse-3a2935f1"
   
 rever deploy --project project-1d2aebe69f --app predict-fun-pulse-v2-88a0c569
+
+nohup bun run start </dev/null > server.log 2>&1 &
 
 docker run --rm \
   -e TARGET_DATABASE_URL="$TARGET_DATABASE_URL" \
@@ -51,6 +53,20 @@ cp .env.example .env
 bun start
 ```
 
+### Python prediction integration
+
+Set `PYTHON_PROJECT_PATH` to the Python repository root and `PYTHON_EXECUTABLE` to its virtual-environment interpreter. Both are required by `bun run worker`; if either is missing or blank, startup stops with an error naming the setting to add. `bun run worker` starts `main.py live` with that project as its working directory and processes only valid prediction JSON lines from stdout. The Python process's stderr is discarded, so progress and diagnostic logs do not enter Bun logs. `bun run start` serves the dashboard and `/order` HTTP webhook but does not start Python, so it does not require these two settings.
+
+The Python payload is validated and passed to the existing order pipeline. An order is considered only when at least two model outputs are present and every model predicts the same `UP` or `DOWN` direction. Disagreement or `NO_TRADE` skips that snapshot. Existing gate checks, duplicate-candle protection, order execution, and PostgreSQL persistence remain in the shared order pipeline.
+
+The `POST /order` receiver also accepts the multi-model `live_prediction.created` payload. `API_TOKEN` must be set to a nonblank value at startup, and each request must include the matching `Authorization: Bearer <API_TOKEN>` header; requests without a valid token receive HTTP 401. It reads predictions only from `predictions_by_model`, logs each allowed model as an individual log row, and ignores `models` and other extra fields. `LIVE_PREDICTIONS_MODEL_ALLOWLIST` is optional: set it to `classic_ta,stationary_flow` to accept only those `model_name` values; an empty value accepts all map entries. The same allowlist applies to Python CLI predictions. Trading still requires at least two allowed models to agree.
+
+### Run trading services without an HTTP port
+
+Use `bun run worker` to run the Python predictor, database persistence, UT Bot, settlement, and order execution without starting the Bun HTTP server. The worker does not bind `PORT` or accept `POST /order`; predictions reach trading directly from the Python CLI. Python may include both `models` and `predictions_by_model`; Bun reads `predictions_by_model` for consensus and ignores the extra array. Use `bun run start` separately when you also need the dashboard or inbound `/order` webhook. Running `start` and one `worker` together is supported: only the worker launches Python. If you accidentally start a second worker for the same project, it exits with a clear message instead of running another predictor/trader.
+
+For a local background run, use `nohup bun run worker >> worker.log 2>&1 &`. In deployment, configure `bun run worker` as an always-on worker process with automatic restarts and no HTTP port or web health check. Use `bun start` when you need the dashboard or HTTP routes.
+
 ```bash
 # Apply the schema to a fresh PostgreSQL database
 psql "$DATABASE_URL" -f migrations/001_initial.sql
@@ -65,6 +81,7 @@ bash scripts/download-db.sh backup.sql
 | Command                         | Description                    |
 | ------------------------------- | ------------------------------ |
 | `bun start`                     | Start the HTTP server          |
+| `bun run worker`                | Run prediction and trading services without binding an HTTP port |
 | `bun run order UP 1`             | Place a manual UP order for 1 USDT |
 | `bun run order DOWN 1`           | Place a manual DOWN order for 1 USDT |
 | `bun run fix`                   | Auto-fix lint and format issues |
@@ -129,5 +146,9 @@ curl -X POST http://localhost:3000/order \
 | `UP_OUTCOME_NAME`      | Outcome name for UP (default: `UP`)                     |
 | `DOWN_OUTCOME_NAME`    | Outcome name for DOWN (default: `DOWN`)                 |
 | `DATABASE_URL`         | PostgreSQL connection string (e.g. `postgresql://user:pass@localhost:5432/predict_fun_pulse`) |
+| `API_TOKEN` | Required nonblank Bearer token for authenticated `POST /order` requests |
+| `PYTHON_PROJECT_PATH` | Absolute path to the independent Python prediction project |
+| `PYTHON_EXECUTABLE` | Absolute path to that project's Python interpreter |
+| `LIVE_PREDICTIONS_MODEL_ALLOWLIST` | Comma-separated model names to accept; blank accepts all |
 
 > **Insufficient allowance error?** Set `AUTO_APPROVE=true` in `.env` or manually approve USDT spend for your wallet on-chain.

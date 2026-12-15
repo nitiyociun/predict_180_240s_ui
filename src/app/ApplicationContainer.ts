@@ -30,6 +30,7 @@ import { OrderRepository } from "../infrastructure/db/OrderRepository";
 import { SignalRepository } from "../infrastructure/db/SignalRepository";
 import { AppLogger } from "../infrastructure/logging/AppLogger";
 import { PredictApiClient } from "../infrastructure/predict/PredictApiClient";
+import { PythonPredictionService } from "../infrastructure/python/PythonPredictionService";
 import { MarketDataService } from "../market/MarketDataService";
 import { ExitMonitorService } from "../trading/ExitMonitorService";
 import { OrderService } from "../trading/OrderService";
@@ -59,6 +60,7 @@ export class ApplicationContainer {
 	readonly settlementService: SettlementService;
 	readonly exitMonitorService: ExitMonitorService;
 	readonly orderService: OrderService;
+	readonly pythonPredictionService: PythonPredictionService;
 	readonly httpServer: HttpServer;
 
 	constructor(config = AppConfig.load()) {
@@ -156,6 +158,12 @@ export class ApplicationContainer {
 			this.exitMonitorService,
 			this.logger,
 		);
+		this.pythonPredictionService = new PythonPredictionService(
+			config.pythonProjectPath,
+			config.pythonExecutable,
+			this.logger,
+			(payload) => this.orderService.processPythonPrediction(payload),
+		);
 
 		const auth = new BearerAuth(config.apiToken);
 		this.httpServer = new HttpServer(
@@ -178,12 +186,7 @@ export class ApplicationContainer {
 		this.logRepo.startPruneSchedule();
 		const port = this.httpServer.start();
 
-		const activeMode = TradingIdentity.modeFromDryRun(this.config.dryRun);
-		await this.sizingCache.warmUp(activeMode);
-		await this.settlementService.resumePending();
-		await this.exitMonitorService.resumePending();
-		this.settlementService.startShadowSweeper();
-		this.utBot.start();
+		await this.startTradingServices(false);
 
 		this.logger.log("SERVER", `Running on http://localhost:${port}`);
 		this.logger.log("SERVER", `Network:              ${this.config.network}`);
@@ -222,8 +225,31 @@ export class ApplicationContainer {
 		);
 	}
 
+	async startWorker(): Promise<void> {
+		this.pythonPredictionService.assertConfigured();
+		this.logRepo.startPruneSchedule();
+		await this.startTradingServices(true);
+		this.logger.log(
+			"WORKER",
+			`Trading worker running without an HTTP listener (dryRun=${this.config.dryRun})`,
+		);
+	}
+
+	private async startTradingServices(
+		startPythonPrediction: boolean,
+	): Promise<void> {
+		const activeMode = TradingIdentity.modeFromDryRun(this.config.dryRun);
+		await this.sizingCache.warmUp(activeMode);
+		await this.settlementService.resumePending();
+		await this.exitMonitorService.resumePending();
+		this.settlementService.startShadowSweeper();
+		this.utBot.start();
+		if (startPythonPrediction) this.pythonPredictionService.start();
+	}
+
 	async stop(): Promise<void> {
 		this.utBot.stop();
+		await this.pythonPredictionService.stop();
 		this.settlementService.stopShadowSweeper();
 		this.logRepo.stopPruneSchedule();
 		this.httpServer.stop();

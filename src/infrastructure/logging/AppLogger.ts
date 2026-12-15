@@ -6,6 +6,8 @@ const SECRET_KEY = /private|secret|password|token|jwt|signature|api[-_]?key/i;
 export interface LogContext {
 	ref?: string | null;
 	dryRun?: boolean | null;
+	candleOpenTs?: number | null;
+	snapshotSeconds?: number | null;
 }
 
 function redact(value: unknown): unknown {
@@ -35,16 +37,33 @@ export class AppLogger {
 			{
 				ref: ctx.ref !== undefined ? ctx.ref : prev?.ref,
 				dryRun: ctx.dryRun !== undefined ? ctx.dryRun : prev?.dryRun,
+				candleOpenTs:
+					ctx.candleOpenTs !== undefined
+						? ctx.candleOpenTs
+						: prev?.candleOpenTs,
+				snapshotSeconds:
+					ctx.snapshotSeconds !== undefined
+						? ctx.snapshotSeconds
+						: prev?.snapshotSeconds,
 			},
 			fn,
 		);
 	}
 
-	withLogRef<T>(ref: string | number, fn: () => T, dryRun?: boolean | null): T {
+	withLogRef<T>(
+		ref: string | number,
+		fn: () => T,
+		dryRun?: boolean | null,
+		predictionContext?: {
+			candleOpenTs: number | null;
+			snapshotSeconds: number | null;
+		},
+	): T {
 		return this.withContext(
 			{
 				ref: String(ref),
 				...(dryRun !== undefined ? { dryRun } : {}),
+				...(predictionContext ?? {}),
 			},
 			fn,
 		);
@@ -82,7 +101,16 @@ export class AppLogger {
 		const ctx = this.store.getStore();
 		const dryRun = ctx?.dryRun !== undefined ? ctx.dryRun : this.defaultDryRun;
 		this.logRepo
-			.insertLog(ts, tag, message, json, ctx?.ref ?? null, dryRun)
+			.insertLog(
+				ts,
+				tag,
+				message,
+				json,
+				ctx?.ref ?? null,
+				dryRun,
+				ctx?.candleOpenTs ?? null,
+				ctx?.snapshotSeconds ?? null,
+			)
 			.catch((err) => console.error("[LOGGER] failed to persist log", err));
 	}
 }

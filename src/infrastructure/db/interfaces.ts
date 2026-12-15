@@ -98,6 +98,8 @@ export interface ILogRepository {
 		data: string | null,
 		ref?: string | null,
 		dryRun?: boolean | null,
+		candleOpenTs?: number | null,
+		snapshotSeconds?: number | null,
 	): Promise<void>;
 	pruneLogs(): Promise<void>;
 	getLogTags(dryRun?: boolean | null): Promise<string[]>;

@@ -43,11 +43,13 @@ export class LogRepository implements ILogRepository {
 		data: string | null,
 		ref: string | null = null,
 		dryRun: boolean | null = null,
+		candleOpenTs: number | null = null,
+		snapshotSeconds: number | null = null,
 	): Promise<void> {
 		const dryRunInt = dryRun === true ? 1 : dryRun === false ? 0 : null;
 		await this.db.sql`
-      INSERT INTO logs (ts, tag, message, data, ref, dry_run)
-      VALUES (${ts}, ${tag}, ${message}, ${data}, ${ref}, ${dryRunInt})
+      INSERT INTO logs (ts, tag, message, data, ref, dry_run, candle_open_ts, snapshot_seconds)
+      VALUES (${ts}, ${tag}, ${message}, ${data}, ${ref}, ${dryRunInt}, ${candleOpenTs}, ${snapshotSeconds})
     `;
 	}
 

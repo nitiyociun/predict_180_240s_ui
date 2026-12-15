@@ -4,8 +4,8 @@ export type Network = "mainnet" | "testnet";
 
 function required(key: string): string {
 	const value = process.env[key];
-	if (!value) throw new Error(`Missing required env variable: ${key}`);
-	return value;
+	if (!value?.trim()) throw new Error(`Missing required env variable: ${key}`);
+	return value.trim();
 }
 
 function optional(key: string, fallback: string): string {
@@ -50,6 +50,9 @@ export class AppConfig {
 	readonly dbQueryTimeoutSec: number;
 	readonly dbMaxLifetimeSec: number;
 	readonly apiToken: string;
+	readonly pythonProjectPath: string;
+	readonly pythonExecutable: string;
+	readonly livePredictionsModelAllowlist: ReadonlySet<string>;
 
 	readonly utBotEnabled: boolean;
 	readonly utBotKeyValue: number;
@@ -97,6 +100,14 @@ export class AppConfig {
 		this.dbQueryTimeoutSec = num("DB_QUERY_TIMEOUT_SEC", "30");
 		this.dbMaxLifetimeSec = num("DB_MAX_LIFETIME_SEC", "1800");
 		this.apiToken = required("API_TOKEN");
+		this.pythonProjectPath = optional("PYTHON_PROJECT_PATH", "").trim();
+		this.pythonExecutable = optional("PYTHON_EXECUTABLE", "").trim();
+		this.livePredictionsModelAllowlist = new Set(
+			optional("LIVE_PREDICTIONS_MODEL_ALLOWLIST", "")
+				.split(",")
+				.map((name) => name.trim())
+				.filter(Boolean),
+		);
 
 		this.utBotEnabled = optional("UT_BOT_ENABLED", "false") === "true";
 		this.utBotKeyValue = num("UT_BOT_KEY_VALUE", "1");

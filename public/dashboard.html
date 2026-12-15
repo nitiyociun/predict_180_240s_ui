@@ -541,10 +541,18 @@
             </label>
           </div>
           <div class="table-wrap">
-            <table>
+            <table class="logs-table">
+              <colgroup>
+                <col class="logs-col-time" />
+                <col class="logs-col-candle" />
+                <col class="logs-col-tag" />
+                <col class="logs-col-message" />
+                <col class="logs-col-data" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Time</th>
+                  <th>Candle open ts</th>
                   <th>Tag</th>
                   <th>Message</th>
                   <th class="log-data-th">Data</th>
