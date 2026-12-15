@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parsePythonPrediction } from "../../domain/PythonPredictionPayload";
 import type { PythonPredictionPayload } from "../../domain/types";
 import type { AppLogger } from "../logging/AppLogger";
@@ -8,6 +10,28 @@ const PROCESS_TIMEOUT_MS = 15 * 60 * 1000;
 const RESTART_DELAY_MS = 2_000;
 const STREAM_DRAIN_TIMEOUT_MS = 5_000;
 
+async function pythonEnvironment(
+	projectPath: string,
+): Promise<Record<string, string>> {
+	const pythonEnvKeys = new Set<string>();
+	try {
+		const envFile = await readFile(join(projectPath, ".env"), "utf8");
+		for (const line of envFile.split(/\r?\n/)) {
+			const key = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/)?.[1];
+			if (key) pythonEnvKeys.add(key);
+		}
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+	}
+
+	return Object.fromEntries(
+		Object.entries(process.env).filter(([key, value]) => {
+			if (value === undefined || key === "DATABASE_URL") return false;
+			return !key.startsWith("PG") && !pythonEnvKeys.has(key);
+		}),
+	);
+}
+
 type PythonChild = {
 	stdout: ReadableStream<Uint8Array> | null;
 	exited: Promise<number>;
@@ -16,6 +40,7 @@ type PythonChild = {
 
 type SpawnOptions = {
 	cwd: string;
+	env: Record<string, string>;
 	stdin: "ignore";
 	stdout: "pipe";
 	stderr: "ignore";
@@ -105,6 +130,7 @@ export class PythonPredictionService {
 		const args = [this.executable, "main.py", "live"];
 		const child = this.spawnProcess(args, {
 			cwd: this.projectPath,
+			env: await pythonEnvironment(this.projectPath),
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "ignore",
