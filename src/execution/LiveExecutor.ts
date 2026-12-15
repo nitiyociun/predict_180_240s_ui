@@ -24,9 +24,6 @@ export class LiveExecutor extends BaseTradeExecutor {
 		private readonly logger: AppLogger,
 	) {
 		super(config, marketData);
-		if (config.network === "mainnet" && !config.apiKey) {
-			throw new Error("PREDICT_API_KEY required on mainnet");
-		}
 		if (
 			!Number.isInteger(config.slippageBps) ||
 			config.slippageBps < 0 ||

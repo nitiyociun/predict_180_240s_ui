@@ -17,6 +17,13 @@ export class OrderController {
 	async handle(req: Request, ip: string): Promise<Response> {
 		const receivedAt = Date.now();
 
+		if (!this.auth.isConfigured) {
+			const error =
+				"Webhook disabled: configure API_TOKEN to enable POST /order.";
+			this.logger.warn("POST /order", error, { ip });
+			return Response.json({ success: false, error }, { status: 503 });
+		}
+
 		if (!this.auth.isAuthorized(req)) {
 			this.logger.log("POST /order", "Rejected — invalid or missing token", {
 				ip,

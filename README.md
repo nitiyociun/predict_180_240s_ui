@@ -59,7 +59,7 @@ Set `PYTHON_PROJECT_PATH` to the Python repository root and `PYTHON_EXECUTABLE` 
 
 The Python payload is validated and passed to the existing order pipeline. An order is considered only when at least two model outputs are present and every model predicts the same `UP` or `DOWN` direction. Disagreement or `NO_TRADE` skips that snapshot. Existing gate checks, duplicate-candle protection, order execution, and PostgreSQL persistence remain in the shared order pipeline.
 
-The `POST /order` receiver also accepts the multi-model `live_prediction.created` payload. `API_TOKEN` must be set to a nonblank value at startup, and each request must include the matching `Authorization: Bearer <API_TOKEN>` header; requests without a valid token receive HTTP 401. It reads predictions only from `predictions_by_model`, logs each allowed model as an individual log row, and ignores `models` and other extra fields. `LIVE_PREDICTIONS_MODEL_ALLOWLIST` is optional: set it to `classic_ta,stationary_flow` to accept only those `model_name` values; an empty value accepts all map entries. The same allowlist applies to Python CLI predictions. Trading still requires at least two allowed models to agree.
+The `POST /order` receiver also accepts the multi-model `live_prediction.created` payload. Set `API_TOKEN` to a nonblank secret to enable the webhook, and include the matching `Authorization: Bearer <API_TOKEN>` header on each request. If `API_TOKEN` is unset or blank, the server still starts but `/order` is disabled and returns HTTP 503. Requests with a wrong or missing token when the webhook is enabled receive HTTP 401. The receiver reads predictions only from `predictions_by_model`, logs each allowed model as an individual log row, and ignores `models` and other extra fields. `LIVE_PREDICTIONS_MODEL_ALLOWLIST` is optional: set it to `classic_ta,stationary_flow` to accept only those `model_name` values; an empty value accepts all map entries. The same allowlist applies to Python CLI predictions. Trading still requires at least two allowed models to agree.
 
 ### Run trading services without an HTTP port
 
@@ -135,8 +135,8 @@ curl -X POST http://localhost:3000/order \
 | ---------------------- | ------------------------------------------------------- |
 | `PORT`                 | Server port (default: `3000`)                           |
 | `NETWORK`              | `mainnet` or `testnet` (default: `testnet`)             |
-| `PREDICT_API_KEY`      | Required on mainnet                                     |
-| `WALLET_PRIVATE_KEY`   | Signing wallet private key                              |
+| `PREDICT_API_KEY`      | Mainnet API key; if blank, mainnet order execution and pending-order recovery are skipped (not required on testnet) |
+| `WALLET_PRIVATE_KEY`   | Signing wallet key; if blank, predictions are logged but order execution and pending-order recovery are skipped |
 | `ORDER_AMOUNT_USDT`    | Order size in USDT (default: `1`)                       |
 | `SERIES_SLUG`          | Market series slug (default: `btc-updown-5m`)           |
 | `SLIPPAGE_BPS`         | Slippage in basis points (default: `100`)               |
@@ -146,7 +146,7 @@ curl -X POST http://localhost:3000/order \
 | `UP_OUTCOME_NAME`      | Outcome name for UP (default: `UP`)                     |
 | `DOWN_OUTCOME_NAME`    | Outcome name for DOWN (default: `DOWN`)                 |
 | `DATABASE_URL`         | PostgreSQL connection string (e.g. `postgresql://user:pass@localhost:5432/predict_fun_pulse`) |
-| `API_TOKEN` | Required nonblank Bearer token for authenticated `POST /order` requests |
+| `API_TOKEN` | Optional Bearer token; if blank, `POST /order` is disabled with HTTP 503 |
 | `PYTHON_PROJECT_PATH` | Absolute path to the independent Python prediction project |
 | `PYTHON_EXECUTABLE` | Absolute path to that project's Python interpreter |
 | `LIVE_PREDICTIONS_MODEL_ALLOWLIST` | Comma-separated model names to accept; blank accepts all |

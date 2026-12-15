@@ -279,6 +279,22 @@ export class OrderService {
 			};
 		}
 
+		const executionDisabledReason = this.config.executionDisabledReason;
+		if (executionDisabledReason) {
+			const reason = `${executionDisabledReason} Prediction logged; order skipped.`;
+			this.logger.warn("POST /order", reason, {
+				ip,
+				tradingKey: identity.key,
+				candle_open_ts,
+				snapshot_seconds,
+			});
+			recordSignal("SKIPPED", reason);
+			return {
+				status: 200,
+				body: { success: true, order_placed: false, skipped: true, reason },
+			};
+		}
+
 		if (
 			await this.orderRepo.hasOrderForCandle(candle_open_ts, identity.dryRun)
 		) {

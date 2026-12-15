@@ -99,6 +99,11 @@ export function createOrderBuilder(config: AppConfig): {
 	wallet: Wallet;
 	builder: OrderBuilder | Promise<OrderBuilder>;
 } {
+	if (!config.privateKey) {
+		throw new Error(
+			"WALLET_PRIVATE_KEY is not configured; order execution is disabled.",
+		);
+	}
 	const chainId =
 		config.network === "mainnet" ? ChainId.BnbMainnet : ChainId.BnbTestnet;
 	const wallet = new Wallet(config.privateKey);

@@ -9,9 +9,18 @@ import type { AppLogger } from "../logging/AppLogger";
 
 export class PredictApiClient {
 	readonly baseUrl: string;
-	readonly wallet: Wallet;
+	private readonly signingWallet: Wallet | null;
 	private cachedJwt: string | null = null;
 	private jwtExpiresAt = 0;
+
+	get wallet(): Wallet {
+		if (!this.signingWallet) {
+			throw new Error(
+				"WALLET_PRIVATE_KEY is not configured; authenticated Predict API operations are disabled.",
+			);
+		}
+		return this.signingWallet;
+	}
 
 	constructor(
 		private readonly config: AppConfig,
@@ -21,7 +30,9 @@ export class PredictApiClient {
 			config.network === "mainnet"
 				? "https://api.predict.fun"
 				: "https://api-testnet.predict.fun";
-		this.wallet = new Wallet(config.privateKey);
+		this.signingWallet = config.privateKey
+			? new Wallet(config.privateKey)
+			: null;
 	}
 
 	private contentHeaders(): Record<string, string> {
@@ -40,6 +51,16 @@ export class PredictApiClient {
 	}
 
 	async getJwt(): Promise<string> {
+		if (this.config.network === "mainnet" && !this.config.apiKey) {
+			throw new Error(
+				"PREDICT_API_KEY is not configured; mainnet Predict API operations are disabled.",
+			);
+		}
+		if (!this.signingWallet) {
+			throw new Error(
+				"WALLET_PRIVATE_KEY is not configured; authenticated Predict API operations are disabled.",
+			);
+		}
 		if (this.cachedJwt && Date.now() < this.jwtExpiresAt) {
 			return this.cachedJwt;
 		}

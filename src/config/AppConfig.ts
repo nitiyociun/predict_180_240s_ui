@@ -64,11 +64,21 @@ export class AppConfig {
 	readonly exitEnabled: boolean;
 	readonly exitK: number;
 
+	get executionDisabledReason(): string | null {
+		if (!this.privateKey) {
+			return "WALLET_PRIVATE_KEY is not configured; order execution is disabled.";
+		}
+		if (this.network === "mainnet" && !this.apiKey) {
+			return "PREDICT_API_KEY is not configured; mainnet order execution is disabled.";
+		}
+		return null;
+	}
+
 	private constructor() {
 		this.port = optional("PORT", "3000");
 		this.network = optional("NETWORK", "testnet") as Network;
-		this.apiKey = optional("PREDICT_API_KEY", "");
-		this.privateKey = required("WALLET_PRIVATE_KEY");
+		this.apiKey = optional("PREDICT_API_KEY", "").trim();
+		this.privateKey = optional("WALLET_PRIVATE_KEY", "").trim();
 
 		const defaultSeriesSlug =
 			this.network === "mainnet" ? "btc-updown-5m" : "ant-updown-1h";
@@ -99,7 +109,7 @@ export class AppConfig {
 		this.dbQueueTimeoutSec = num("DB_QUEUE_TIMEOUT_SEC", "10");
 		this.dbQueryTimeoutSec = num("DB_QUERY_TIMEOUT_SEC", "30");
 		this.dbMaxLifetimeSec = num("DB_MAX_LIFETIME_SEC", "1800");
-		this.apiToken = required("API_TOKEN");
+		this.apiToken = optional("API_TOKEN", "").trim();
 		this.pythonProjectPath = optional("PYTHON_PROJECT_PATH", "").trim();
 		this.pythonExecutable = optional("PYTHON_EXECUTABLE", "").trim();
 		this.livePredictionsModelAllowlist = new Set(

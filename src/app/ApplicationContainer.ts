@@ -240,8 +240,15 @@ export class ApplicationContainer {
 	): Promise<void> {
 		const activeMode = TradingIdentity.modeFromDryRun(this.config.dryRun);
 		await this.sizingCache.warmUp(activeMode);
-		await this.settlementService.resumePending();
-		await this.exitMonitorService.resumePending();
+		if (!this.config.executionDisabledReason) {
+			await this.settlementService.resumePending();
+			await this.exitMonitorService.resumePending();
+		} else {
+			this.logger.warn(
+				"EXECUTION",
+				`${this.config.executionDisabledReason} Pending-order recovery is disabled.`,
+			);
+		}
 		this.settlementService.startShadowSweeper();
 		this.utBot.start();
 		if (startPythonPrediction) this.pythonPredictionService.start();

@@ -1,5 +1,5 @@
 
-FROM oven/bun:1
+FROM oven/bun:1.3.12
 
 WORKDIR /app
 
