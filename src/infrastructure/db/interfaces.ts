@@ -44,6 +44,12 @@ export interface IOrderRepository {
 		limit?: number,
 		offset?: number,
 	): Promise<DbOrder[]>;
+	getTradesFiltered(
+		dryRun: boolean,
+		limit: number,
+		offset: number,
+		filters: TradeTableFilters,
+	): Promise<{ rows: DbOrder[]; total: number }>;
 	getTradesNewerThan(
 		dryRun: boolean,
 		sinceCreatedAt: string,
@@ -63,6 +69,12 @@ export interface IOrderRepository {
 	getPendingExitMonitors(): Promise<PendingExitMonitor[]>;
 	getOverview(dryRun?: boolean): Promise<DashboardOverview>;
 }
+
+export type TradeTableFilters = {
+	snapshotSeconds?: 180 | 240;
+	direction?: "UP" | "DOWN";
+	resultStatus?: "OPEN" | "WIN" | "LOSS" | "PUSH" | "EXITED";
+};
 
 export interface ISignalRepository {
 	insertSignal(record: SignalRecord): Promise<string>;

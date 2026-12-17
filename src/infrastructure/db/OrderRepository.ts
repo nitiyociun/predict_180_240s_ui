@@ -8,7 +8,7 @@ import type {
 	PendingSettlement,
 } from "../../domain/types";
 import type { IDatabasePool } from "./DatabaseClient";
-import type { IOrderRepository } from "./interfaces";
+import type { IOrderRepository, TradeTableFilters } from "./interfaces";
 
 export class OrderRepository implements IOrderRepository {
 	constructor(private readonly db: IDatabasePool) {}
@@ -156,6 +156,41 @@ export class OrderRepository implements IOrderRepository {
 		return this.db.sql<
 			DbOrder[]
 		>`SELECT * FROM orders WHERE dry_run = ${dryRunInt} ORDER BY created_at DESC, id DESC LIMIT ${limit} OFFSET ${offset}`;
+	}
+
+	async getTradesFiltered(
+		dryRun: boolean,
+		limit: number,
+		offset: number,
+		filters: TradeTableFilters,
+	): Promise<{ rows: DbOrder[]; total: number }> {
+		const where = ["dry_run = $1"];
+		const args: (string | number)[] = [dryRun ? 1 : 0];
+		if (filters.snapshotSeconds !== undefined) {
+			where.push(`snapshot_seconds = $${args.length + 1}`);
+			args.push(filters.snapshotSeconds);
+		}
+		if (filters.direction) {
+			where.push(`direction = $${args.length + 1}`);
+			args.push(filters.direction);
+		}
+		if (filters.resultStatus === "OPEN") {
+			where.push("result_status IS NULL");
+		} else if (filters.resultStatus) {
+			where.push(`result_status = $${args.length + 1}`);
+			args.push(filters.resultStatus);
+		}
+		const clause = `WHERE ${where.join(" AND ")}`;
+		const countRows = await this.db.sql.unsafe(
+			`SELECT COUNT(*) AS count FROM orders ${clause}`,
+			args as string[],
+		);
+		const total = Number((countRows[0] as { count?: number | string } | undefined)?.count ?? 0);
+		const rows = await this.db.sql.unsafe(
+			`SELECT * FROM orders ${clause} ORDER BY created_at DESC, id DESC LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+			[...args, limit, offset] as string[],
+		);
+		return { rows: rows as unknown as DbOrder[], total };
 	}
 
 	async getTradesNewerThan(

@@ -121,6 +121,35 @@
               </button>
             </div>
           </div>
+          <div class="filter-row trade-filter-row" aria-label="Trading table filters">
+            <label class="trade-filter-control">
+              <span class="filter-label">Snapshot:</span>
+              <select id="trading-filter-snapshot" class="log-input">
+                <option value="">All</option>
+                <option value="180">180s</option>
+                <option value="240">240s</option>
+              </select>
+            </label>
+            <label class="trade-filter-control">
+              <span class="filter-label">Direction:</span>
+              <select id="trading-filter-direction" class="log-input">
+                <option value="">All</option>
+                <option value="UP">UP</option>
+                <option value="DOWN">DOWN</option>
+              </select>
+            </label>
+            <label class="trade-filter-control">
+              <span class="filter-label">Result:</span>
+              <select id="trading-filter-result" class="log-input">
+                <option value="">All</option>
+                <option value="OPEN">Open</option>
+                <option value="WIN">Win</option>
+                <option value="LOSS">Loss</option>
+                <option value="PUSH">Push</option>
+                <option value="EXITED">Exited</option>
+              </select>
+            </label>
+          </div>
           <div class="cards" id="trading-stats"></div>
           <div class="calib" id="trading-calib"></div>
           <div class="table-wrap">

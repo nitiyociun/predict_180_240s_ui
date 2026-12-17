@@ -12,6 +12,7 @@ import type {
 	ILogRepository,
 	IOrderRepository,
 	ISignalRepository,
+	TradeTableFilters,
 } from "../db/interfaces";
 import {
 	type FeedPageResult,
@@ -195,6 +196,25 @@ export class ApiCacheService {
 				return { stats, calibration };
 			},
 		});
+	}
+
+	async getFilteredTradesPage(
+		dryRun: boolean,
+		page: number,
+		pageSize: number,
+		filters: TradeTableFilters,
+	): Promise<FeedPageResult<DbOrder, TradesCacheMeta>> {
+		const offset = page * pageSize;
+		const [result, stats, calibration] = await Promise.all([
+			this.orderRepo.getTradesFiltered(dryRun, pageSize, offset, filters),
+			this.orderRepo.getTradeStats(dryRun),
+			this.analyticsRepo.getCalibration(dryRun),
+		]);
+		return {
+			rows: result.rows,
+			total: result.total,
+			meta: { stats, calibration },
+		};
 	}
 
 	invalidateLogs(): void {

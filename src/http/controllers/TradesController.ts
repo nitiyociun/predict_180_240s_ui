@@ -1,4 +1,5 @@
 import type { ApiCacheService } from "../../infrastructure/cache/ApiCacheService";
+import type { TradeTableFilters } from "../../infrastructure/db/interfaces";
 import type { AppLogger } from "../../infrastructure/logging/AppLogger";
 
 const PAGE_SIZE = 50;
@@ -14,15 +15,36 @@ export class TradesController {
 		const page = Math.max(0, Number(url.searchParams.get("page") ?? "0"));
 		const symbol = url.searchParams.get("symbol") || undefined;
 		const strategy = url.searchParams.get("strategy") || undefined;
+		const snapshot = url.searchParams.get("snapshot");
+		const direction = url.searchParams.get("direction");
+		const resultStatus = url.searchParams.get("result");
+		if (snapshot && snapshot !== "180" && snapshot !== "240") {
+			return Response.json({ success: false, error: "Invalid snapshot filter." }, { status: 400 });
+		}
+		if (direction && direction !== "UP" && direction !== "DOWN") {
+			return Response.json({ success: false, error: "Invalid direction filter." }, { status: 400 });
+		}
+		const validResults = ["OPEN", "WIN", "LOSS", "PUSH", "EXITED"];
+		if (resultStatus && !validResults.includes(resultStatus)) {
+			return Response.json({ success: false, error: "Invalid result filter." }, { status: 400 });
+		}
+		const filters: TradeTableFilters = {
+			...(snapshot ? { snapshotSeconds: Number(snapshot) as 180 | 240 } : {}),
+			...(direction ? { direction: direction as "UP" | "DOWN" } : {}),
+			...(resultStatus ? { resultStatus: resultStatus as TradeTableFilters["resultStatus"] } : {}),
+		};
 
 		try {
-			const { rows, total, meta } = await this.cache.getTradesPage({
-				page,
-				pageSize: PAGE_SIZE,
-				dryRun,
-				symbol,
-				strategy,
-			});
+			const query = { page, pageSize: PAGE_SIZE, dryRun, symbol, strategy };
+			const { rows, total, meta } =
+				snapshot || direction || resultStatus
+					? await this.cache.getFilteredTradesPage(
+							dryRun,
+							page,
+							PAGE_SIZE,
+							filters,
+						)
+					: await this.cache.getTradesPage(query);
 
 			this.logger.log(route, `page=${page} returned ${rows.length} records`);
 
