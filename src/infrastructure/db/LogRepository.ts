@@ -127,6 +127,17 @@ export class LogRepository implements ILogRepository {
 		return { rows: rowResult as unknown as DbLog[], total };
 	}
 
+	async getLogsForCandle(candleOpenTs: number, limit = 300): Promise<DbLog[]> {
+		return this.db.sql<DbLog[]>`
+			SELECT * FROM logs
+			WHERE candle_open_ts = ${candleOpenTs}
+			   OR ref = ${String(candleOpenTs)}
+			   OR data LIKE ${`%"candle_open_ts":${candleOpenTs}%`}
+			ORDER BY id DESC
+			LIMIT ${limit}
+		`;
+	}
+
 	async getLogsNewerThan(
 		afterId: number,
 		tag?: string,

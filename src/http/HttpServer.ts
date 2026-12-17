@@ -1,5 +1,6 @@
 import type { AppConfig } from "../config/AppConfig";
 import type { AppLogger } from "../infrastructure/logging/AppLogger";
+import type { CandlesController } from "./controllers/CandlesController";
 import type { DashboardController } from "./controllers/DashboardController";
 import type { HomeController } from "./controllers/HomeController";
 import type { LogsController } from "./controllers/LogsController";
@@ -18,6 +19,7 @@ export interface HttpControllers {
 	signals: SignalsController;
 	logs: LogsController;
 	predictProxy: PredictProxyController;
+	candles: CandlesController;
 }
 
 export class HttpServer {
@@ -42,6 +44,12 @@ export class HttpServer {
 				if (method === "GET" && pathname === "/") {
 					return this.controllers.home.handle();
 				}
+				if (method === "GET" && pathname === "/candles") {
+					const file = Bun.file("public/candles.html");
+					return new Response(file, {
+						headers: { "Content-Type": "text/html; charset=utf-8" },
+					});
+				}
 
 				if (
 					method === "GET" &&
@@ -61,6 +69,12 @@ export class HttpServer {
 				}
 				if (method === "GET" && pathname === "/api/dashboard") {
 					return this.controllers.dashboard.handle(parsed);
+				}
+				if (method === "GET" && pathname === "/api/candle-context") {
+					return this.controllers.candles.handleContext(parsed);
+				}
+				if (method === "GET" && pathname === "/api/candles") {
+					return this.controllers.candles.handle(parsed);
 				}
 				if (method === "GET" && pathname === "/api/predict-orders") {
 					return this.controllers.predictProxy.handleOrders(parsed);
@@ -82,6 +96,16 @@ export class HttpServer {
 				}
 				if (method === "GET" && pathname === "/api/performance") {
 					return this.controllers.performance.handlePerformance(parsed);
+				}
+				const performanceSection = pathname.match(
+					/^\/api\/performance\/([a-z-]+)$/,
+				);
+				const performanceSectionName = performanceSection?.[1];
+				if (method === "GET" && performanceSectionName) {
+					return this.controllers.performance.handleSection(
+						parsed,
+						performanceSectionName,
+					);
 				}
 				if (method === "GET" && pathname === "/api/hourly-performance") {
 					return this.controllers.performance.handleHourlyPerformance(parsed);

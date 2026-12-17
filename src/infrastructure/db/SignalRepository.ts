@@ -121,6 +121,18 @@ export class SignalRepository implements ISignalRepository {
 		return { rows: rowResult as unknown as DbSignal[], total };
 	}
 
+	async getSignalsForCandle(
+		candleOpenTs: number,
+		limit = 100,
+	): Promise<DbSignal[]> {
+		return this.db.sql<DbSignal[]>`
+			SELECT * FROM signals
+			WHERE candle_open_ts = ${candleOpenTs}
+			ORDER BY created_at DESC
+			LIMIT ${limit}
+		`;
+	}
+
 	async getSignalsNewerThan(
 		sinceCreatedAt: string,
 		outcome?: string,

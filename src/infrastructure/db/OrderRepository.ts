@@ -125,6 +125,18 @@ export class OrderRepository implements IOrderRepository {
 		>`SELECT * FROM orders ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`;
 	}
 
+	async getOrdersForCandle(
+		candleOpenTs: number,
+		limit = 100,
+	): Promise<DbOrder[]> {
+		return this.db.sql<DbOrder[]>`
+			SELECT * FROM orders
+			WHERE candle_open_ts = ${candleOpenTs}
+			ORDER BY created_at DESC
+			LIMIT ${limit}
+		`;
+	}
+
 	async getOrderCount(dryRun: boolean | null = null): Promise<number> {
 		if (dryRun !== null) {
 			const dryRunInt = dryRun ? 1 : 0;

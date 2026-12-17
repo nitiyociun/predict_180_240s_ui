@@ -1424,28 +1424,28 @@
       if (hourlyTbody) hourlyTbody.innerHTML = loadingRow(HOURLY_COLS);
 
       try {
-        // Fire both fetches in parallel
-        const [perfRes, hourlyRes] = await Promise.all([
-          fetch("/api/performance?mode=" + state.perfMode),
-          fetch("/api/hourly-performance?mode=" + state.perfMode),
-        ]);
-        const [json, hourlyJson] = await Promise.all([
-          perfRes.json(),
-          hourlyRes.json(),
-        ]);
-        if (!json.success) throw new Error(json.error);
+        const mode = "?mode=" + encodeURIComponent(state.perfMode);
+        const sections = ["summary", "directional", "daily", "calibration", "entry-price", "edge", "hourly"];
+        const results = await Promise.all(sections.map(async (section) => {
+          const path = section === "hourly" ? "/api/hourly-performance" : "/api/performance/" + section;
+          const response = await fetch(path + mode);
+          const payload = await response.json();
+          if (!response.ok || !payload.success) throw new Error(payload.error || `Failed to load ${section}`);
+          return payload;
+        }));
+        const [summaryJson, directionalJson, dailyJson, calibrationJson, entryJson, edgeJson, hourlyJson] = results;
 
         meta.textContent =
           (state.perfMode === "live" ? "Live" : "Dry-Run") +
           " · " +
-          (json.totalSettled ?? 0) +
+          (summaryJson.totalSettled ?? 0) +
           " settled trades";
 
         // Confidence calibration
-        renderCalib(json.calibration || []);
+        renderCalib(calibrationJson.calibration || []);
 
         // Entry Price Breakdown
-        const entryRows = json.entryPrice || [];
+        const entryRows = entryJson.entryPrice || [];
         if (entryTbody) {
           entryTbody.innerHTML = entryRows.length
             ? entryRows
@@ -1466,7 +1466,7 @@
         }
 
         // Edge Breakdown
-        const edgeRows = json.edge || [];
+        const edgeRows = edgeJson.edge || [];
         if (edgeTbody) {
           edgeTbody.innerHTML = edgeRows.length
             ? edgeRows
@@ -1487,7 +1487,7 @@
         }
 
         // Directional Performance
-        const dir = json.directional || [];
+        const dir = directionalJson.directional || [];
         dirTbody.innerHTML = dir.length
           ? dir
               .map((r) => {
@@ -1509,7 +1509,7 @@
           : emptyRow(DIR_COLS, "No settled trades yet");
 
         // Daily Summary
-        const daily = json.daily || [];
+        const daily = dailyJson.daily || [];
         dailyTbody.innerHTML = daily.length
           ? daily
               .map((r) => {
@@ -1531,12 +1531,7 @@
           : emptyRow(DAILY_COLS, "No settled trades yet");
 
         // Hourly breakdown
-        if (hourlyJson.success) {
-          renderHourly(hourlyJson.rows || []);
-        } else if (heatmapEl && hourlyTbody) {
-          heatmapEl.innerHTML = `<div class="state-box" style="grid-column:1/-1"><div class="state-icon">⚠️</div><div class="state-msg">${esc(hourlyJson.error)}</div></div>`;
-          hourlyTbody.innerHTML = errorRow(HOURLY_COLS, hourlyJson.error);
-        }
+        renderHourly(hourlyJson.rows || []);
       } catch (e) {
         dirTbody.innerHTML = errorRow(DIR_COLS, e.message);
         dailyTbody.innerHTML = errorRow(DAILY_COLS, e.message);

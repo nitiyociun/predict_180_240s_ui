@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>BTC Candle Window · Predict.fun Pulse</title>
+    <link rel="stylesheet" href="/candles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <div>
+          <a class="back-link" href="/">← Dashboard</a>
+          <div class="eyebrow">Binance Spot · BTCUSDT</div>
+          <h1>Candle window explorer</h1>
+          <p class="subtle">Inspect the five 1-minute candles, the matching 5-minute candle, and the Bun records for the same window.</p>
+        </div>
+        <form id="window-form" class="window-controls">
+          <label for="window-start">5m open time · Unix ms UTC</label>
+          <input id="window-start" type="number" min="0" step="300000" inputmode="numeric" />
+          <button class="button primary" type="submit">Load window</button>
+          <button class="button" id="current-window" type="button">Current</button>
+        </form>
+      </header>
+
+      <div class="window-status" id="window-status" role="status">Loading current 5-minute window…</div>
+
+      <section class="chart-grid" aria-label="BTCUSDT candle charts">
+        <article class="panel">
+          <header class="panel-header">
+            <div><h2>1-minute candles</h2><p>Five candles aligned to this 5-minute open time</p></div>
+            <span class="badge" id="one-minute-state">—</span>
+          </header>
+          <div class="chart" id="one-minute-chart" role="img" aria-label="BTCUSDT one-minute candlestick chart"></div>
+          <div class="table-wrap" id="one-minute-values"></div>
+        </article>
+        <article class="panel">
+          <header class="panel-header">
+            <div><h2>5-minute candle</h2><p>Single Binance candle for the same window</p></div>
+            <span class="badge" id="five-minute-state">—</span>
+          </header>
+          <div class="chart" id="five-minute-chart" role="img" aria-label="BTCUSDT five-minute candlestick chart"></div>
+          <div class="table-wrap" id="five-minute-values"></div>
+        </article>
+      </section>
+
+      <section class="records-section">
+        <header class="records-header">
+          <div><div class="eyebrow">Local database</div><h2>Window records</h2></div>
+          <div class="record-counts" id="record-counts">Orders 0 · Signals 0 · Logs 0</div>
+        </header>
+        <div class="record-grid">
+          <article class="panel record-panel">
+            <header class="panel-header"><div><h2>Orders</h2><p>Rows matching candle_open_ts</p></div></header>
+            <div class="table-wrap" id="orders-table"></div>
+          </article>
+          <article class="panel record-panel">
+            <header class="panel-header"><div><h2>Signals</h2><p>Including skipped and rejected candidates</p></div></header>
+            <div class="table-wrap" id="signals-table"></div>
+          </article>
+          <article class="panel record-panel logs-panel">
+            <header class="panel-header"><div><h2>Logs</h2><p>Rows linked by candle_open_ts or ref</p></div></header>
+            <div class="table-wrap" id="logs-table"></div>
+          </article>
+        </div>
+      </section>
+      <footer>Binance Spot kline data · Database records are matched to the exact 5-minute open timestamp · Current candles may still be forming.</footer>
+    </main>
+    <script src="/candles.js"></script>
+  </body>
+</html>

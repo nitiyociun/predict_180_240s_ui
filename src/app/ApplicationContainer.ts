@@ -6,6 +6,7 @@ import { ExecutorRegistry } from "../execution/TradeExecutor";
 import { PositionSizer } from "../features/sizing/PositionSizer";
 import { SizingStatsCache } from "../features/sizing/SizingStatsCache";
 import { BearerAuth } from "../http/auth/BearerAuth";
+import { CandlesController } from "../http/controllers/CandlesController";
 import { DashboardController } from "../http/controllers/DashboardController";
 import { HomeController } from "../http/controllers/HomeController";
 import { LogsController } from "../http/controllers/LogsController";
@@ -177,6 +178,12 @@ export class ApplicationContainer {
 				signals: new SignalsController(this.apiCache),
 				logs: new LogsController(this.apiCache),
 				predictProxy: new PredictProxyController(this.predictApi, this.logger),
+				candles: new CandlesController(
+					this.orderRepo,
+					this.signalRepo,
+					this.logRepo,
+					this.logger,
+				),
 			},
 			this.logger,
 		);

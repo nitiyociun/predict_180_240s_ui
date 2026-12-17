@@ -37,6 +37,7 @@ export interface IOrderRepository {
 		offset?: number,
 		dryRun?: boolean | null,
 	): Promise<DbOrder[]>;
+	getOrdersForCandle(candleOpenTs: number, limit?: number): Promise<DbOrder[]>;
 	getOrderCount(dryRun?: boolean | null): Promise<number>;
 	getTrades(
 		dryRun: boolean,
@@ -71,6 +72,10 @@ export interface ISignalRepository {
 		outcome?: string,
 		dryRun?: boolean | null,
 	): Promise<{ rows: DbSignal[]; total: number }>;
+	getSignalsForCandle(
+		candleOpenTs: number,
+		limit?: number,
+	): Promise<DbSignal[]>;
 	getSignalsNewerThan(
 		sinceCreatedAt: string,
 		outcome?: string,
@@ -111,6 +116,7 @@ export interface ILogRepository {
 		ref?: string,
 		dryRun?: boolean | null,
 	): Promise<{ rows: DbLog[]; total: number }>;
+	getLogsForCandle(candleOpenTs: number, limit?: number): Promise<DbLog[]>;
 	getLogsNewerThan(
 		afterId: number,
 		tag?: string,

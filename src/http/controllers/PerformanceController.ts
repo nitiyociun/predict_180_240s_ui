@@ -43,6 +43,57 @@ export class PerformanceController {
 		}
 	}
 
+	async handleSection(url: URL, section: string): Promise<Response> {
+		const dryRun = url.searchParams.get("mode") === "paper";
+		const route = `GET /api/performance/${section}`;
+
+		try {
+			switch (section) {
+				case "summary":
+					return Response.json({
+						success: true,
+						totalSettled: await this.analyticsRepo.getTotalSettledCount(dryRun),
+					});
+				case "directional":
+					return Response.json({
+						success: true,
+						directional:
+							await this.analyticsRepo.getDirectionalPerformance(dryRun),
+					});
+				case "daily":
+					return Response.json({
+						success: true,
+						daily: await this.analyticsRepo.getDailySummary(dryRun),
+					});
+				case "calibration":
+					return Response.json({
+						success: true,
+						calibration: await this.analyticsRepo.getCalibration(dryRun),
+					});
+				case "entry-price":
+					return Response.json({
+						success: true,
+						entryPrice: await this.analyticsRepo.getEntryPriceBreakdown(dryRun),
+					});
+				case "edge":
+					return Response.json({
+						success: true,
+						edge: await this.analyticsRepo.getEdgeBreakdown(dryRun),
+					});
+				default:
+					return Response.json(
+						{ success: false, error: "Unknown performance section" },
+						{ status: 404 },
+					);
+			}
+		} catch (err) {
+			const message =
+				err instanceof Error ? err.message : "Failed to load performance data";
+			this.logger.log(route, "Error", { error: message });
+			return Response.json({ success: false, error: message }, { status: 500 });
+		}
+	}
+
 	async handleHourlyPerformance(url: URL): Promise<Response> {
 		const dryRun = url.searchParams.get("mode") === "paper";
 
