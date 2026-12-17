@@ -59,7 +59,32 @@ export async function insertLog(
 }
 
 export async function pruneLogs(): Promise<void> {
-	await sql`DELETE FROM logs WHERE id <= (SELECT MAX(id) FROM logs) - ${LOG_KEEP_ROWS}`;
+	await sql`DELETE FROM logs
+		WHERE id <= (SELECT MAX(id) FROM logs) - ${LOG_KEEP_ROWS}
+		AND tag <> 'GEMINI'`;
+}
+
+/** Reads Gemini request reservations from the existing logs.data column. */
+export async function getGeminiUsageEvents(
+	quotaDate: string,
+): Promise<Array<Record<string, unknown>>> {
+	const pattern = `%"quotaDate":"${quotaDate}"%`;
+	const rows = await sql<{ data: string | null }[]>`
+		SELECT data FROM logs
+		WHERE tag = 'GEMINI' AND data LIKE ${pattern}
+		ORDER BY id
+	`;
+	const events: Array<Record<string, unknown>> = [];
+	for (const row of rows) {
+		if (!row.data) continue;
+		try {
+			const parsed = JSON.parse(row.data) as Record<string, unknown>;
+			if (parsed.quotaDate === quotaDate) events.push(parsed);
+		} catch {
+			// Ignore non-JSON legacy log rows.
+		}
+	}
+	return events;
 }
 
 export async function getLogTags(): Promise<string[]> {

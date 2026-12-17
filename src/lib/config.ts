@@ -53,6 +53,6 @@ export const config = {
 	utBotFailOpen: optional("UT_BOT_FAIL_OPEN", "false") === "true",
 	utBotConflictDistanceThreshold: num(
 		"UT_BOT_CONFLICT_DISTANCE_THRESHOLD",
-		"0.0012",
+		"0.0006",
 	),
 } as const;

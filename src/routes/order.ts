@@ -4,6 +4,7 @@ import { config } from "../lib/config";
 import { hasOrderForCandle, insertOrder, insertSignal } from "../lib/db";
 import { log, withLogRef } from "../lib/logger";
 import { dryRunOrder } from "../services/dry-run";
+import { reviewTradeSkip } from "../services/gemini-reviewer";
 import {
 	checkLiquidity,
 	getActiveMarket,
@@ -105,7 +106,6 @@ async function processSignal(
 		snapshot_seconds,
 		candle_open_ts,
 		price_usdt: body.price_usdt,
-		model_type: body.model_type,
 	});
 
 	if (!VALID_SNAPSHOTS.includes(snapshot_seconds as SnapshotSeconds)) {
@@ -146,7 +146,11 @@ async function processSignal(
 	}
 
 	if (await hasOrderForCandle(candle_open_ts)) {
-		log("POST /order", "Skipped — duplicate candle", { ip, candle_open_ts });
+		log("POST /order", "Skipped — duplicate candle", {
+			ip,
+			candle_open_ts,
+			snapshot_seconds,
+		});
 		const error = `Order already placed for candle_open_ts ${candle_open_ts}.`;
 		recordSignal("REJECTED", error);
 		return reject(409, error);
@@ -155,7 +159,7 @@ async function processSignal(
 	const utDirection = predict_direction as "UP" | "DOWN";
 	const utCheck = utBot.check(utDirection);
 
-	const utConflict: string | null = (() => {
+	let utConflict: string | null = (() => {
 		if (utCheck.aligned) return null;
 		const activeConflict =
 			utCheck.signal !== "NONE" &&
@@ -222,8 +226,10 @@ async function processSignal(
 		return utCheck.reason;
 	})();
 
+	let allowBelowMinEdge = false;
+	let approvedExpectedReturn: number | undefined;
 	try {
-		if (utConflict !== null) {
+		{
 			const { round, market } = await getActiveMarket(
 				candle_open_ts,
 				snapshot_seconds,
@@ -241,16 +247,115 @@ async function processSignal(
 				config.orderAmountMinUsdt,
 				market.feeRateBps,
 			);
-			throw new TradeSkipped(utConflict, {
+			const expectedReturn =
+				(confidence * fill.netShares - fill.costUsdt) / fill.costUsdt;
+			const skipContext = {
 				marketId: market.id,
 				endsAt: round.endsAt,
 				avgPrice: fill.avgPrice,
 				netShares: fill.netShares,
 				feeUsdt: fill.feeUsdt,
-				expectedReturn:
-					(confidence * fill.netShares - fill.costUsdt) / fill.costUsdt,
+				expectedReturn,
 				amountUsdt: config.orderAmountMinUsdt,
-			});
+			};
+			if (fill.avgPrice > config.maxEntryPrice) {
+				throw new TradeSkipped(
+					`Entry price ${fill.avgPrice.toFixed(4)} above MAX_ENTRY_PRICE ${config.maxEntryPrice}`,
+					skipContext,
+				);
+			}
+			const reviewReasons: Array<"UT_BOT_CONFLICT" | "MIN_EDGE"> = [];
+			if (utConflict !== null) reviewReasons.push("UT_BOT_CONFLICT");
+			if (expectedReturn < config.minEdge) reviewReasons.push("MIN_EDGE");
+			if (reviewReasons.length > 0) {
+				const asks = book.asks.slice(0, 5);
+				const bids = book.bids.slice(0, 5);
+				const askLiquidityUsdt = asks.reduce(
+					(sum, [price, shares]) => sum + price * shares,
+					0,
+				);
+				const bidLiquidityUsdt = bids.reduce(
+					(sum, [price, shares]) => sum + price * shares,
+					0,
+				);
+				const bestAsk = book.asks[0]?.[0] ?? null;
+				const bestBid = book.bids[0]?.[0] ?? null;
+				const review = await reviewTradeSkip({
+					reviewReasons,
+					candle_open_ts,
+					snapshot_seconds,
+					direction: utDirection,
+					probability_up: body.probability_up,
+					confidence,
+					threshold: body.threshold,
+					model_type: body.model_type,
+					price_usdt: body.price_usdt,
+					snapshot_price_usdt: body.snapshot_price_usdt,
+					candle_open_price: body.candle_open_price,
+					market: {
+						id: market.id,
+						title: market.title,
+						endsAt: round.endsAt,
+						feeRateBps: market.feeRateBps,
+					},
+					entry: {
+						price: fill.avgPrice,
+						expectedReturn,
+						feeUsdt: fill.feeUsdt,
+						amountUsdt: config.orderAmountMinUsdt,
+					},
+					orderbook: {
+						bestAsk,
+						bestBid,
+						spread:
+							bestAsk !== null && bestBid !== null ? bestAsk - bestBid : null,
+						askLiquidityUsdt,
+						bidLiquidityUsdt,
+						depthImbalance:
+							(bidLiquidityUsdt - askLiquidityUsdt) /
+							Math.max(bidLiquidityUsdt + askLiquidityUsdt, Number.EPSILON),
+						asks,
+						bids,
+						updatedAt: book.updateTimestampMs,
+					},
+					executionRules: {
+						confidenceThreshold: config.confidenceThreshold,
+						minConfidence180s: config.minConfidence180s,
+						minEdge: config.minEdge,
+						maxEntryPrice: config.maxEntryPrice,
+					},
+					utBot: {
+						signal: utCheck.signal,
+						reason: utCheck.reason,
+						signalPrice: utCheck.signalPrice,
+						current: utCheck.state?.current ?? null,
+						lastPrice: utCheck.state?.lastPrice ?? null,
+						connected: utCheck.state?.connected ?? false,
+						ready: utCheck.state?.ready ?? false,
+					},
+				});
+				if (review?.decision === "ALLOW") {
+					log("POST /order", "Gemini approved eligible trade skip", {
+						candle_open_ts,
+						snapshot_seconds,
+						direction: utDirection,
+						confidence,
+						reviewReasons,
+						aiReason: review.reason,
+						keyId: review.keyId,
+						latencyMs: review.latencyMs,
+					});
+					if (utConflict !== null) utConflict = null;
+					allowBelowMinEdge = reviewReasons.includes("MIN_EDGE");
+					if (allowBelowMinEdge) approvedExpectedReturn = expectedReturn;
+				}
+			}
+			if (utConflict !== null) throw new TradeSkipped(utConflict, skipContext);
+			if (expectedReturn < config.minEdge && !allowBelowMinEdge)
+				throw new TradeSkipped(
+					`Edge ${(expectedReturn * 100).toFixed(2)}% below MIN_EDGE ${(config.minEdge * 100).toFixed(2)}% (confidence ${confidence.toFixed(4)}, entry ${fill.avgPrice.toFixed(4)})`,
+					skipContext,
+				);
 		}
 
 		const amount = await chooseOrderAmount(confidence, candle_open_ts);
@@ -264,6 +369,8 @@ async function processSignal(
 						candle_open_ts,
 						confidence,
 						snapshot_seconds,
+						allowBelowMinEdge,
+						approvedExpectedReturn,
 					)),
 					orderId: crypto.randomUUID(),
 					orderHash: crypto.randomUUID(),
@@ -274,6 +381,8 @@ async function processSignal(
 					candle_open_ts,
 					confidence,
 					snapshot_seconds,
+					allowBelowMinEdge,
+					approvedExpectedReturn,
 				);
 		const { orderId, orderHash } = r;
 
@@ -355,6 +464,7 @@ async function processSignal(
 		if (err instanceof TradeSkipped) {
 			log("POST /order", `Skipped — ${err.message}`, {
 				ip,
+				snapshot_seconds,
 				candle_open_ts,
 				confidence,
 				direction: predict_direction,

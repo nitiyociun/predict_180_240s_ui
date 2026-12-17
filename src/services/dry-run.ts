@@ -31,6 +31,8 @@ export async function dryRunOrder(
 	candleOpenTs?: number,
 	confidence = 1,
 	snapshotSeconds?: number,
+	allowBelowMinEdge = false,
+	approvedExpectedReturn?: number,
 ): Promise<DryRunResult> {
 	const ctx = {
 		candle_open_ts: candleOpenTs,
@@ -76,6 +78,8 @@ export async function dryRunOrder(
 	const { expectedReturn } = checkEdge(fill, Number(amount), confidence, {
 		marketId: market.id,
 		endsAt: round.endsAt,
+		allowBelowMinEdge,
+		approvedExpectedReturn,
 	});
 
 	log("DRY-RUN", "Simulated fill", {

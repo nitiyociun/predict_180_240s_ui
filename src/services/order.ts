@@ -47,6 +47,8 @@ export async function placeOrder(
 	candleOpenTs?: number,
 	confidence = 1,
 	snapshotSeconds?: number,
+	allowBelowMinEdge = false,
+	approvedExpectedReturn?: number,
 ): Promise<LiveOrderResult> {
 	if (config.dryRun) {
 		throw new Error(
@@ -104,6 +106,8 @@ export async function placeOrder(
 	const { expectedReturn } = checkEdge(fill, Number(amount), confidence, {
 		marketId: market.id,
 		endsAt: round.endsAt,
+		allowBelowMinEdge,
+		approvedExpectedReturn,
 	});
 
 	const valueWei = parseUnits(amount, 18);

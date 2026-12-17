@@ -65,11 +65,16 @@ Returns a Coming Soon page.
 
 ### `POST /order`
 
-Receives a live prediction payload. Places a market order if `predict_direction` is `UP` or `DOWN` and `confidence >= CONFIDENCE_THRESHOLD` (set in `.env`).
+Receives a live prediction payload. Authenticate with `Authorization: Bearer <API_TOKEN>`; the token is configured in `.env`.
+
+The request must use `snapshot_seconds` `180` or `240`, and `predict_direction` must be `UP` or `DOWN`. Both snapshots must meet `CONFIDENCE_THRESHOLD`. A 180s prediction must also be strictly above the configured 180s confidence floor. Duplicate orders for the same candle are rejected.
+
+The app checks the active market and orderbook before placing an order. Gemini may review a candidate only when UT Bot conflicts with its direction or the candidate fails `MIN_EDGE`. An `ALLOW` can clear those two checks only. Confidence floors, `MAX_ENTRY_PRICE`, liquidity, and other execution checks remain enforced. If Gemini is unavailable or does not return `ALLOW`, the candidate stays skipped. A Gemini review does not guarantee an order; execution checks run again before placement.
 
 ```bash
 curl -X POST http://localhost:3000/order \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
   -d '{
     "event": "live_prediction.created",
     "timestamp_utc": "2026-12-07T10:14:00.185331+00:00",
@@ -92,10 +97,29 @@ curl -X POST http://localhost:3000/order \
 { "success": true, "data": { "orderId": "...", "orderHash": "..." } }
 ```
 
-**Skipped** (low confidence or invalid direction)
+**Common responses**
 
 ```json
-{ "success": false, "error": "Confidence 0.65 is below threshold 0.7." }
+{ "success": false, "error": "Unauthorized" }
+```
+
+```json
+{ "success": false, "error": "Confidence 0.65 is below floor 0.7." }
+```
+
+## Gemini UT Bot review
+
+When an accepted webhook conflicts with an active UT Bot signal or fails `MIN_EDGE`, the app can ask `gemini-3.5-flash-lite` to review the candidate using model confidence, current market, directional orderbook depth, entry estimate, expected return, and execution thresholds. Gemini may clear those two skips only. Confidence thresholds, `MAX_ENTRY_PRICE`, liquidity, and other execution checks remain enforced. For a minimum-edge approval, the execution expected return must be at least as strong as the reviewed estimate.
+
+Put API keys in the ignored `.env.gemini.json` file at the project root:
+
+```json
+{
+  "keys": [
+    { "key": "YOUR_API_KEY_1", "daily_limit": 400 },
+    { "key": "YOUR_API_KEY_2", "daily_limit": 400 }
+  ]
+}
 ```
 
 ## Environment

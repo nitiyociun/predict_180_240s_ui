@@ -262,7 +262,12 @@ export function checkEdge(
 	fill: FillEstimate,
 	amountUsdt: number,
 	confidence: number,
-	meta: { marketId?: string | number; endsAt?: string } = {},
+	meta: {
+		marketId?: string | number;
+		endsAt?: string;
+		allowBelowMinEdge?: boolean;
+		approvedExpectedReturn?: number;
+	} = {},
 ): { expectedReturn: number } {
 	const cost = fill.costUsdt || amountUsdt;
 	const expectedReturn = (confidence * fill.netShares - cost) / cost;
@@ -281,7 +286,11 @@ export function checkEdge(
 			context,
 		);
 	}
-	if (expectedReturn < config.minEdge) {
+	const approvedByGemini =
+		meta.allowBelowMinEdge === true &&
+		meta.approvedExpectedReturn !== undefined &&
+		expectedReturn >= meta.approvedExpectedReturn;
+	if (expectedReturn < config.minEdge && !approvedByGemini) {
 		throw new TradeSkipped(
 			`Edge ${(expectedReturn * 100).toFixed(2)}% below MIN_EDGE ${(config.minEdge * 100).toFixed(2)}% ` +
 				`(confidence ${confidence.toFixed(4)}, entry ${fill.avgPrice.toFixed(4)})`,

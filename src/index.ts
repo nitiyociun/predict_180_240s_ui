@@ -11,6 +11,7 @@ import { handleSignalsApi } from "./routes/api/signals";
 import { handleTradesApi } from "./routes/api/trades";
 import { handleHome } from "./routes/home";
 import { handleOrder } from "./routes/order";
+import { initializeGemini } from "./services/gemini-reviewer";
 import {
 	resumePendingSettlements,
 	startShadowSweeper,
@@ -95,3 +96,5 @@ log(
 	"SERVER",
 	`UT Bot gate:          ${config.utBotEnabled} (key=${config.utBotKeyValue} atr=${config.utBotAtrPeriod} maxAgeMin=${config.utBotMaxAgeMin} failOpen=${config.utBotFailOpen})`,
 );
+
+await initializeGemini();
