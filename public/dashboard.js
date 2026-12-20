@@ -1261,6 +1261,25 @@
       });
     });
 
+    async function loadExitPolicyComparison() {
+      const el = document.getElementById("perf-exit-policy");
+      if (!el) return;
+      try {
+        const response = await fetch("/api/performance/exit-policy");
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error("Comparison unavailable");
+        const c = data.coverage || {};
+        const rows = data.policies || [];
+        const names = { hold: "Hold to expiry", current: "Current exits", confirmed_reversal: "Confirmed reversal" };
+        el.innerHTML = `<p>Paired trials: ${Number(c.paired || 0)} · Pending: ${Number(c.pending || 0)} · Incomplete: ${Number(c.incomplete || 0)} · Unpriced: ${Number(c.unpriced || 0)}</p>` +
+          (rows.length ? "<table><thead><tr><th>Policy</th><th>Trials</th><th>Losses</th><th>Net PnL</th><th>Mean PnL</th><th>Worst trade</th><th>Max drawdown</th></tr></thead><tbody>" +
+            rows.map((r) => `<tr><td>${names[r.policy] || "Unknown"}</td><td>${Number(r.trials)}</td><td>${Number(r.losing_trials)}</td><td>${Number(r.net_pnl_usdt).toFixed(4)}</td><td>${Number(r.mean_pnl_usdt).toFixed(4)}</td><td>${Number(r.worst_pnl_usdt).toFixed(4)}</td><td>${Number(r.max_drawdown_usdt).toFixed(4)}</td></tr>`).join("") +
+            "</tbody></table>" : "<p>No complete paired trials yet.</p>");
+      } catch {
+        el.textContent = "Comparison unavailable. Check migration 003 and the worker.";
+      }
+    }
+
     function renderCalib(cal) {
       const el = document.getElementById("perf-calib");
       const section = document.getElementById("perf-calib-section");
@@ -1273,20 +1292,20 @@
       el.innerHTML =
         "<table><thead><tr>" +
         "<th>Confidence</th><th>Trades</th><th>Wins</th>" +
-        "<th>Real win rate</th><th>Avg entry</th><th>Break-even win rate</th><th>Net PnL</th>" +
+        "<th>Mean confidence</th><th>Real win rate</th><th>Brier score</th><th>Avg entry</th><th>Net PnL</th>" +
         "</tr></thead><tbody>" +
         cal
           .map((r) => {
             const lo = Math.round(r.bucket * 100);
             const hi = Math.min(lo + 5, 100);
             const rangeLabel = lo === hi ? `${lo}%` : `${lo}–${hi}%`;
-            const be = r.avg_entry ?? null;
-            const good = be != null && r.win_rate > be;
+            const good = r.win_rate >= r.mean_confidence;
             return `<tr>
             <td>${rangeLabel}</td><td>${r.trades}</td><td>${r.wins}</td>
+            <td>${(r.mean_confidence * 100).toFixed(1)}%</td>
             <td><span class="pnl ${good ? "pnl-pos" : "pnl-neg"}">${(r.win_rate * 100).toFixed(1)}%</span></td>
+            <td>${r.brier_score.toFixed(3)}</td>
             <td>${r.avg_entry == null ? "—" : r.avg_entry.toFixed(3)}</td>
-            <td>${be == null ? "—" : (be * 100).toFixed(1) + "%"}</td>
             <td><span class="pnl ${r.net_pnl >= 0 ? "pnl-pos" : "pnl-neg"}">${r.net_pnl >= 0 ? "+" : ""}${r.net_pnl.toFixed(4)}</span></td>
           </tr>`;
           })
@@ -1441,6 +1460,7 @@
           (summaryJson.totalSettled ?? 0) +
           " settled trades";
 
+        void loadExitPolicyComparison();
         // Confidence calibration
         renderCalib(calibrationJson.calibration || []);
 

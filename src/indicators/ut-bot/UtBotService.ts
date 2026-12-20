@@ -24,8 +24,7 @@ export class UtBotService {
 	}
 
 	start(): void {
-		if ((!this.config.utBotEnabled && !this.config.exitEnabled) || this.stream)
-			return;
+		if (this.stream) return;
 		this.stream = new BinanceUtBotStream({
 			keyValue: this.config.utBotKeyValue,
 			atrPeriod: this.config.utBotAtrPeriod,

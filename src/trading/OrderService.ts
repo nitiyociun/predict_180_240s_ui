@@ -1,3 +1,4 @@
+import type { ExitPolicyComparison } from "./ExitPolicyComparison";
 import type { AppConfig } from "../config/AppConfig";
 import { TradingIdentity } from "../domain/TradingIdentity";
 import type {
@@ -19,7 +20,6 @@ import {
 	type MarketDataService,
 	TradeSkipped,
 } from "../market/MarketDataService";
-import type { ExitMonitorService } from "./ExitMonitorService";
 import type { SettlementService } from "./SettlementService";
 import type { SignalGateService } from "./SignalGateService";
 import type { WindowGuard } from "./WindowGuard";
@@ -79,7 +79,7 @@ export class OrderService {
 		private readonly orderRepo: IOrderRepository,
 		private readonly signalRepo: ISignalRepository,
 		private readonly settlementService: SettlementService,
-		private readonly exitMonitorService: ExitMonitorService,
+		private readonly exitComparison: ExitPolicyComparison,
 		private readonly logger: AppLogger,
 	) {}
 
@@ -168,7 +168,8 @@ export class OrderService {
 					body: {
 						...result.body,
 						logged_models: acceptedEntries.map(([name]) => name),
-						order_placed: result.status < 400,
+						order_placed:
+							result.status < 400 && result.body.order_placed !== false,
 					},
 				};
 			},
@@ -198,7 +199,9 @@ export class OrderService {
 		ip: string,
 		receivedAt: number,
 	): Promise<ProcessSignalResponse> {
-		const mode = TradingIdentity.modeFromDryRun(this.config.dryRun);
+		const mode = TradingIdentity.modeFromDryRun(
+			this.config.dryRun || this.config.liveEntriesPaused,
+		);
 		const identity = new TradingIdentity({
 			mode,
 			symbol: this.config.symbol,
@@ -276,6 +279,15 @@ export class OrderService {
 			return {
 				status: validationErr.status,
 				body: { success: false, error: validationErr.error },
+			};
+		}
+
+		if (identity.dryRun && !this.exitComparison.ready) {
+			const reason = "Exit comparison unavailable; paper entry skipped.";
+			recordSignal("REJECTED", reason);
+			return {
+				status: 200,
+				body: { success: true, order_placed: false, skipped: true, reason },
 			};
 		}
 
@@ -447,19 +459,35 @@ export class OrderService {
 				endsAt: r.endsAt,
 			});
 
-			this.exitMonitorService.schedule({
-				recordId,
-				dryRun: identity.dryRun,
-				direction,
-				sharesBought: r.sharesBought,
-				amountUsdt: amount,
-				buyFeeUsdt: r.feeUsdt,
-				marketId: r.marketId,
-				candleOpenTs: candle_open_ts,
-				candleOpenPrice: O,
-				signalPriceBtc,
-				marketEndsAt: r.endsAt,
-			});
+			if (identity.dryRun) {
+				try {
+					await this.exitComparison.register({
+						order_id: recordId,
+						market_id: String(r.marketId),
+						candle_open_ts,
+						direction,
+						ends_at: r.endsAt,
+						cost_usdt: Number(amount),
+						net_shares: Number(r.sharesBought),
+						candle_open_price: O,
+						signal_price_btc: signalPriceBtc,
+						exit_k: this.config.exitK,
+						initial_signal: utState?.current ?? "NONE",
+						started_at_ms: Date.now(),
+					});
+				} catch (error) {
+					this.exitComparison.pauseNewTrials();
+					this.logger.error(
+						"EXIT_COMPARE",
+						"Paper trial registration failed; new paper entries paused",
+						{
+							recordId,
+							error: String(error),
+						},
+					);
+				}
+			}
+			// New positions settle at expiry. Existing exit monitors are recovered separately.
 
 			this.logger.log("POST /order", "Order saved", {
 				ip,

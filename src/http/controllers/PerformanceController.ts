@@ -1,3 +1,4 @@
+import type { ExitPolicyRepository } from "../../trading/ExitPolicyComparison";
 import type { IAnalyticsRepository } from "../../infrastructure/db/interfaces";
 import type { AppLogger } from "../../infrastructure/logging/AppLogger";
 
@@ -5,6 +6,7 @@ export class PerformanceController {
 	constructor(
 		private readonly analyticsRepo: IAnalyticsRepository,
 		private readonly logger: AppLogger,
+		private readonly exitPolicies: ExitPolicyRepository,
 	) {}
 
 	async handlePerformance(url: URL): Promise<Response> {
@@ -49,6 +51,11 @@ export class PerformanceController {
 
 		try {
 			switch (section) {
+				case "exit-policy":
+					return Response.json({
+						success: true,
+						...(await this.exitPolicies.summary()),
+					});
 				case "summary":
 					return Response.json({
 						success: true,

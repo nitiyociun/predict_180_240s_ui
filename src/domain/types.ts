@@ -280,6 +280,8 @@ export interface DbLog {
 }
 
 export interface CalibrationRow {
+	mean_confidence: number;
+	brier_score: number;
 	bucket: number;
 	trades: number;
 	wins: number;

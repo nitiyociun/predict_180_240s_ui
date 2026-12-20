@@ -16,6 +16,7 @@ docker run --rm -it \
   
 rever deploy --project project-1d2aebe69f --app predict-fun-pulse-v2-88a0c569
 
+nohup bun run worker </dev/null > worker.log 2>&1 &
 nohup bun run start </dev/null > server.log 2>&1 &
 
 docker run --rm \

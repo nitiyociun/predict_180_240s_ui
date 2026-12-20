@@ -1,3 +1,7 @@
+import {
+	ExitPolicyComparison,
+	ExitPolicyRepository,
+} from "../trading/ExitPolicyComparison";
 import { AppConfig } from "../config/AppConfig";
 import { TradingIdentity } from "../domain/TradingIdentity";
 import { DryRunExecutor } from "../execution/DryRunExecutor";
@@ -60,6 +64,8 @@ export class ApplicationContainer {
 	readonly signalGate: SignalGateService;
 	readonly settlementService: SettlementService;
 	readonly exitMonitorService: ExitMonitorService;
+	readonly exitComparison: ExitPolicyComparison;
+	readonly exitPolicyRepo: ExitPolicyRepository;
 	readonly orderService: OrderService;
 	readonly pythonPredictionService: PythonPredictionService;
 	readonly httpServer: HttpServer;
@@ -145,6 +151,16 @@ export class ApplicationContainer {
 			this.logger,
 			this.apiCache,
 		);
+		const exitPolicyRepo = new ExitPolicyRepository(this.db);
+		this.exitPolicyRepo = exitPolicyRepo;
+		this.exitComparison = new ExitPolicyComparison(
+			config,
+			exitPolicyRepo,
+			this.utBot,
+			this.marketData,
+			this.predictApi,
+			this.logger,
+		);
 		this.orderService = new OrderService(
 			config,
 			this.windowGuard,
@@ -156,7 +172,7 @@ export class ApplicationContainer {
 			this.orderRepo,
 			this.signalRepo,
 			this.settlementService,
-			this.exitMonitorService,
+			this.exitComparison,
 			this.logger,
 		);
 		this.pythonPredictionService = new PythonPredictionService(
@@ -174,7 +190,11 @@ export class ApplicationContainer {
 				order: new OrderController(auth, this.orderService, this.logger),
 				dashboard: new DashboardController(config, this.orderRepo, this.logger),
 				trades: new TradesController(this.apiCache, this.logger),
-				performance: new PerformanceController(this.analyticsRepo, this.logger),
+				performance: new PerformanceController(
+					this.analyticsRepo,
+					this.logger,
+					exitPolicyRepo,
+				),
 				signals: new SignalsController(this.apiCache),
 				logs: new LogsController(this.apiCache),
 				predictProxy: new PredictProxyController(this.predictApi, this.logger),
@@ -247,9 +267,22 @@ export class ApplicationContainer {
 	): Promise<void> {
 		const activeMode = TradingIdentity.modeFromDryRun(this.config.dryRun);
 		await this.sizingCache.warmUp(activeMode);
+		await this.exitComparison.start();
+		this.logger.log(
+			"EXIT_COMPARE",
+			"New entries use expiry settlement and paper exit comparisons",
+			{
+				liveEntriesPaused: this.config.liveEntriesPaused,
+			},
+		);
 		if (!this.config.executionDisabledReason) {
 			await this.settlementService.resumePending();
-			await this.exitMonitorService.resumePending();
+			await this.exitMonitorService.resumePending(
+				async (id, dryRun) =>
+					dryRun &&
+					(!this.exitComparison.ready ||
+						(await this.exitPolicyRepo.hasTrial(id))),
+			);
 		} else {
 			this.logger.warn(
 				"EXECUTION",
@@ -262,6 +295,7 @@ export class ApplicationContainer {
 	}
 
 	async stop(): Promise<void> {
+		this.exitComparison.stop();
 		this.utBot.stop();
 		await this.pythonPredictionService.stop();
 		this.settlementService.stopShadowSweeper();

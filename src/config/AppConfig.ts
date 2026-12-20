@@ -35,6 +35,7 @@ export class AppConfig {
 	readonly minConfidence180s: number;
 	readonly autoApprove: boolean;
 	readonly dryRun: boolean;
+	readonly liveEntriesPaused: boolean;
 	readonly minEdge: number;
 	readonly maxEntryPrice: number;
 
@@ -95,6 +96,8 @@ export class AppConfig {
 		this.minConfidence180s = num("MIN_CONFIDENCE_180S", "0.95");
 		this.autoApprove = optional("AUTO_APPROVE", "false") === "true";
 		this.dryRun = optional("DRY_RUN", "false") === "true";
+		this.liveEntriesPaused =
+			optional("LIVE_ENTRIES_PAUSED", "true") !== "false";
 		this.minEdge = num("MIN_EDGE", "0");
 		this.maxEntryPrice = num("MAX_ENTRY_PRICE", "1");
 

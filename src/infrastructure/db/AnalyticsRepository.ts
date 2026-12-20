@@ -22,7 +22,9 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 			trades: string;
 			wins: string;
 			win_rate: string;
-			avg_entry: number;
+			avg_entry: number | null;
+			mean_confidence: number;
+			brier_score: number;
 			net_pnl: number;
 		};
 		const coerce = (rows: RawRow[]): CalibrationRow[] =>
@@ -31,7 +33,9 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 				trades: Number(r.trades),
 				wins: Number(r.wins),
 				win_rate: Number(r.win_rate),
-				avg_entry: Number(r.avg_entry),
+				avg_entry: r.avg_entry == null ? null : Number(r.avg_entry),
+			mean_confidence: Number(r.mean_confidence),
+			brier_score: Number(r.brier_score),
 				net_pnl: Number(r.net_pnl),
 			}));
 
@@ -39,12 +43,14 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 			return coerce(
 				await this.db.sql<RawRow[]>`
         SELECT
-          CAST(confidence * 20 AS INTEGER) / 20.0                           AS bucket,
+          FLOOR(confidence * 20) / 20.0                           AS bucket,
           COUNT(*)                                                           AS trades,
           SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)            AS wins,
           SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)::numeric
             / COUNT(*)                                                       AS win_rate,
           AVG(entry_price_per_share::float / 1e18)                          AS avg_entry,
+          AVG(confidence)                                                 AS mean_confidence,
+          AVG(POWER(confidence - CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END, 2)) AS brier_score,
           SUM(net_pnl_usdt::float)                                          AS net_pnl
         FROM orders
         WHERE dry_run = ${dryRunInt} AND result_status IN ('WIN','LOSS')
@@ -56,12 +62,14 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 		return coerce(
 			await this.db.sql<RawRow[]>`
       SELECT
-        CAST(confidence * 20 AS INTEGER) / 20.0                           AS bucket,
+        FLOOR(confidence * 20) / 20.0                           AS bucket,
         COUNT(*)                                                           AS trades,
         SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)            AS wins,
         SUM(CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END)::numeric
           / COUNT(*)                                                       AS win_rate,
         AVG(entry_price_per_share::float / 1e18)                          AS avg_entry,
+          AVG(confidence)                                                 AS mean_confidence,
+          AVG(POWER(confidence - CASE WHEN result_status = 'WIN' THEN 1 ELSE 0 END, 2)) AS brier_score,
         SUM(net_pnl_usdt::float)                                          AS net_pnl
       FROM orders
       WHERE dry_run = ${dryRunInt} AND result_status IN ('WIN','LOSS')

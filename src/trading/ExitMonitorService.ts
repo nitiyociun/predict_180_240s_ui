@@ -430,10 +430,14 @@ export class ExitMonitorService {
 		}
 	}
 
-	async resumePending(): Promise<void> {
+	async resumePending(
+		skip: (id: string, dryRun: boolean) => boolean | Promise<boolean> = () =>
+			false,
+	): Promise<void> {
 		if (!this.config.exitEnabled) return;
 		const rows = await this.orderRepo.getPendingExitMonitors();
 		for (const r of rows) {
+			if (await skip(r.id, r.dry_run === 1)) continue;
 			this.schedule({
 				recordId: r.id,
 				dryRun: r.dry_run === 1,
