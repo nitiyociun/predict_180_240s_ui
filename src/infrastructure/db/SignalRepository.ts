@@ -8,6 +8,13 @@ import type {
 import type { IDatabasePool } from "./DatabaseClient";
 import type { ISignalRepository } from "./interfaces";
 
+// Include the linked order's current settlement state in every feed query.
+const SIGNAL_SELECT = `SELECT signals.*,
+	orders.result_status AS order_result_status,
+	orders.net_pnl_usdt AS order_net_pnl_usdt,
+	orders.resolved_at AS order_resolved_at
+	FROM signals LEFT JOIN orders ON orders.id = signals.order_row_id`;
+
 const SIGNAL_COLS: string[] = [
 	"candle_open_ts",
 	"snapshot_seconds",
@@ -115,7 +122,7 @@ export class SignalRepository implements ISignalRepository {
 		const total = Number(firstRow?.c ?? 0);
 
 		const rowResult = await this.db.sql.unsafe(
-			`SELECT * FROM signals ${clause} ORDER BY created_at DESC, id DESC LIMIT $${i++} OFFSET $${i++}`,
+			`SELECT * FROM (${SIGNAL_SELECT}) AS feed ${clause} ORDER BY created_at DESC, id DESC LIMIT $${i++} OFFSET $${i++}`,
 			[...args, limit, offset] as string[],
 		);
 		return { rows: rowResult as unknown as DbSignal[], total };
@@ -143,7 +150,7 @@ export class SignalRepository implements ISignalRepository {
 		where.push(`created_at >= $${nextIdx}`);
 		args.push(sinceCreatedAt);
 		const clause = `WHERE ${where.join(" AND ")}`;
-		const query = `SELECT * FROM signals ${clause} ORDER BY created_at DESC, id DESC LIMIT $${nextIdx + 1}`;
+		const query = `SELECT * FROM (${SIGNAL_SELECT}) AS feed ${clause} ORDER BY created_at DESC, id DESC LIMIT $${nextIdx + 1}`;
 		const rows = await this.db.sql.unsafe(query, [...args, limit] as string[]);
 		return rows as unknown as DbSignal[];
 	}
@@ -158,7 +165,7 @@ export class SignalRepository implements ISignalRepository {
 		where.push(`created_at <= $${nextIdx}`);
 		args.push(beforeCreatedAt);
 		const clause = `WHERE ${where.join(" AND ")}`;
-		const query = `SELECT * FROM signals ${clause} ORDER BY created_at DESC, id DESC LIMIT $${nextIdx + 1}`;
+		const query = `SELECT * FROM (${SIGNAL_SELECT}) AS feed ${clause} ORDER BY created_at DESC, id DESC LIMIT $${nextIdx + 1}`;
 		const rows = await this.db.sql.unsafe(query, [...args, limit] as string[]);
 		return rows as unknown as DbSignal[];
 	}

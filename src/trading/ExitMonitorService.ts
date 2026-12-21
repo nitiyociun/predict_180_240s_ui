@@ -376,14 +376,16 @@ export class ExitMonitorService {
 			const btcPrice = state.lastPrice;
 			if (btcPrice === null) return;
 
-			const reversal = detectCandle5Reversal({
-				direction,
-				candleOpenTs: job.candleOpenTs,
-				nowMs: now,
-				monitorStartedAtMs,
-				state,
-				initialSignalAtEntry,
-			});
+			const reversal = this.config.exitCandle5ReversalEnabled
+				? detectCandle5Reversal({
+						direction,
+						candleOpenTs: job.candleOpenTs,
+						nowMs: now,
+						monitorStartedAtMs,
+						state,
+						initialSignalAtEntry,
+					})
+				: null;
 
 			if (reversal) {
 				clearInterval(timer);

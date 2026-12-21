@@ -16,6 +16,7 @@ docker run --rm -it \
   
 rever deploy --project project-1d2aebe69f --app predict-fun-pulse-v2-88a0c569
 
+pgrep -af 'bun'
 nohup bun run worker </dev/null > worker.log 2>&1 &
 nohup bun run start </dev/null > server.log 2>&1 &
 
@@ -57,6 +58,8 @@ bun start
 ### Python prediction integration
 
 Set `PYTHON_PROJECT_PATH` to the Python repository root and `PYTHON_EXECUTABLE` to its virtual-environment interpreter. Both are required by `bun run worker`; if either is missing or blank, startup stops with an error naming the setting to add. Set `DATABASE_URL` separately in each project's `.env`: Bun uses its own database, while Python uses its own `.env` database. The worker removes Bun's `DATABASE_URL`, `PG*` variables, and any inherited values for keys declared in the Python project's `.env`, so Python loads its own settings. `bun run worker` starts `main.py live` with that project as its working directory and processes only valid prediction JSON lines from stdout. The Python process's stderr is discarded, so progress and diagnostic logs do not enter Bun logs. `bun run start` serves the dashboard and `/order` HTTP webhook but does not start Python, so it does not require these two settings.
+
+The worker disables webhook delivery only for the Python process it launches, because the worker already consumes its stdout. Standalone Python runs can still use the configured webhook.
 
 The Python payload is validated and passed to the existing order pipeline. An order is considered only when at least two model outputs are present and every model predicts the same `UP` or `DOWN` direction. Disagreement or `NO_TRADE` skips that snapshot. Existing gate checks, duplicate-candle protection, order execution, and PostgreSQL persistence remain in the shared order pipeline.
 

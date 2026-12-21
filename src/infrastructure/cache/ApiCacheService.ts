@@ -65,11 +65,11 @@ export class ApiCacheService {
 	private readonly signalsCache = new IncrementalFeedCache<
 		DbSignal,
 		SignalStats
-	>(50);
+	>(50, 500, 15_000);
 	private readonly tradesCache = new IncrementalFeedCache<
 		DbOrder,
 		TradesCacheMeta
-	>(20);
+	>(20, 500, 15_000);
 
 	constructor(
 		private readonly config: AppConfig,

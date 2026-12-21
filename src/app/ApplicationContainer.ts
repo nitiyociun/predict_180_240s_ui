@@ -213,6 +213,7 @@ export class ApplicationContainer {
 		this.logRepo.startPruneSchedule();
 		const port = this.httpServer.start();
 
+		// disable on reverhost
 		await this.startTradingServices(false);
 
 		this.logger.log("SERVER", `Running on http://localhost:${port}`);

@@ -24,12 +24,12 @@ async function pythonEnvironment(
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 	}
 
-	return Object.fromEntries(
-		Object.entries(process.env).filter(([key, value]) => {
-			if (value === undefined || key === "DATABASE_URL") return false;
-			return !key.startsWith("PG") && !pythonEnvKeys.has(key);
-		}),
-	);
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(process.env)) {
+		if (value === undefined || key === "DATABASE_URL") continue;
+		if (!key.startsWith("PG") && !pythonEnvKeys.has(key)) env[key] = value;
+	}
+	return env;
 }
 
 type PythonChild = {
@@ -130,7 +130,12 @@ export class PythonPredictionService {
 		const args = [this.executable, "main.py", "live"];
 		const child = this.spawnProcess(args, {
 			cwd: this.projectPath,
-			env: await pythonEnvironment(this.projectPath),
+			// The worker consumes stdout. Suppress the Python webhook for this child
+			// so the HTTP server does not process the same prediction again.
+			env: {
+				...(await pythonEnvironment(this.projectPath)),
+				LIVE_PREDICTIONS_WEBHOOK_URL: "",
+			},
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "ignore",

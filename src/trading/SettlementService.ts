@@ -243,7 +243,8 @@ export class SettlementService {
 					const existingState = await this.orderRepo.getOrderSettlementState(
 						job.recordId,
 					);
-					if (existingState?.result_status === "EXITED") {
+					if (!existingState || existingState.result_status !== null) {
+						if (existingState?.result_status !== "EXITED") return;
 						this.logger.log(
 							tag,
 							"Skipping hold-to-expiry settlement — position exited early",
@@ -267,9 +268,10 @@ export class SettlementService {
 								RESOLVE_RETRY_MS,
 							);
 						} else {
+							setTimeout(() => this.resolveAndSettle(job, 1), 300_000);
 							this.logger.log(
 								tag,
-								"Unresolved after all retries — left as PENDING",
+								"Market still unresolved — retrying in five minutes",
 								{
 									candle_open_ts: job.candleOpenTs,
 									recordId: job.recordId,
@@ -374,6 +376,8 @@ export class SettlementService {
 						marketId: job.marketId,
 						error: err instanceof Error ? err.message : String(err),
 					});
+					// A temporary API or database failure must not strand the order.
+					setTimeout(() => this.resolveAndSettle(job, 1), 300_000);
 				}
 			},
 			job.dryRun,

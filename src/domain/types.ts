@@ -107,6 +107,14 @@ export interface PythonModelPrediction {
 	edge_down?: number | null;
 }
 
+export interface DecisionResearchPrediction {
+	probability_up: number;
+	reversal_probability: number;
+	current_direction: "UP" | "DOWN";
+	threshold: number;
+	shadow_only: true;
+}
+
 export interface PythonPredictionPayload {
 	event: "live_prediction.created";
 	timestamp_utc: string;
@@ -117,6 +125,7 @@ export interface PythonPredictionPayload {
 	ask_up?: number | null;
 	ask_down?: number | null;
 	predictions_by_model: Record<string, PythonModelPrediction>;
+	decision_research?: DecisionResearchPrediction | null;
 }
 
 export interface OrderRecord {
@@ -229,6 +238,9 @@ export interface DbSignal extends Required<Omit<SignalRecord, "dry_run">> {
 	shadow_status: string | null;
 	shadow_net_pnl: number | null;
 	shadow_resolved_at: string | null;
+	order_result_status?: string | null;
+	order_net_pnl_usdt?: string | null;
+	order_resolved_at?: string | null;
 }
 
 export interface ShadowStatRow {

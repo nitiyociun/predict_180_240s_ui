@@ -100,6 +100,7 @@ export class AppLogger {
 		if (!this.logRepo) return;
 		const ctx = this.store.getStore();
 		const dryRun = ctx?.dryRun !== undefined ? ctx.dryRun : this.defaultDryRun;
+		// disable on reverhost
 		this.logRepo
 			.insertLog(
 				ts,

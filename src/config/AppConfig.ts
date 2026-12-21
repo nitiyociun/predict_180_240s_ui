@@ -62,7 +62,11 @@ export class AppConfig {
 	readonly utBotFailOpen: boolean;
 	readonly utBotConflictDistanceThreshold: number;
 
+	readonly decisionShadowEnabled: boolean;
+	readonly decisionMinConfidence: number;
+	readonly decisionMaxLossUsdt: number;
 	readonly exitEnabled: boolean;
+	readonly exitCandle5ReversalEnabled: boolean;
 	readonly exitK: number;
 
 	get executionDisabledReason(): string | null {
@@ -132,7 +136,13 @@ export class AppConfig {
 			"0.0006",
 		);
 
+		this.decisionShadowEnabled =
+			optional("DECISION_SHADOW_ENABLED", "true") === "true";
+		this.decisionMinConfidence = num("DECISION_MIN_CONFIDENCE", "0.8");
+		this.decisionMaxLossUsdt = num("DECISION_MAX_LOSS_USDT", "1");
 		this.exitEnabled = optional("EXIT_ENABLED", "false") === "true";
+		this.exitCandle5ReversalEnabled =
+			optional("EXIT_CANDLE5_REVERSAL_ENABLED", "false") === "true";
 		this.exitK = num("EXIT_K", "0.5");
 	}
 

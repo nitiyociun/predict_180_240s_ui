@@ -106,6 +106,10 @@
     }
     renderCountdown();
     renderCurrentWindow();
+    if (refreshSecsLeft % 15 === 0 &&
+        document.getElementById("tab-signals")?.style.display === "") {
+      signalsTab.load(true);
+    }
   }
 
   // Single interval — ticks every second, fires page reload at 0.
@@ -970,6 +974,7 @@
   const signalsTab = (() => {
     const $ = (id) => document.getElementById("signals-" + id);
     let page = 0;
+    let loading = false;
     const COLS = 11;
 
     // Wire the per-tab mode toggle (All / Live only / Dry-Run only)
@@ -998,10 +1003,12 @@
       return `<span class="badge ${cls}">${esc(o)}</span>`;
     }
 
-    async function load() {
+    async function load(quiet = false) {
+      if (quiet && loading) return;
+      loading = true;
       const reloadBtn = $("reload");
       setReloadLoading(reloadBtn, true);
-      $("tbody").innerHTML = loadingRow(COLS);
+      if (!quiet) $("tbody").innerHTML = loadingRow(COLS);
       const params = new URLSearchParams({ page });
       if ($("outcome").value) params.set("outcome", $("outcome").value);
       if (state.signalsMode === "live") params.set("dry_run", "0");
@@ -1063,7 +1070,13 @@
                     : g.direction === "DOWN"
                       ? '<span class="badge badge-down">▼ DOWN</span>'
                       : esc(nullDash(g.direction));
-                const pnl = g.shadow_net_pnl;
+                const traded = g.outcome === "TRADED";
+                const result = traded ? g.order_result_status : g.shadow_status;
+                const pnl = traded ? g.order_net_pnl_usdt : g.shadow_net_pnl;
+                const pending = traded
+                  ? Boolean(g.order_row_id)
+                  : g.outcome === "SKIPPED" && g.market_id != null &&
+                    g.net_shares != null && g.amount_usdt != null;
                 return `<tr>
                 <td>${fmtSmart(g.created_at)}</td>
                 <td>${candleTsLink(g.candle_open_ts)}</td>
@@ -1074,8 +1087,8 @@
                 <td class="reason">${esc(g.reason ?? "")}</td>
                 <td>${numFmt(g.entry_price, 4)}</td>
                 <td>${g.expected_return == null ? "—" : (g.expected_return * 100).toFixed(2) + "%"}</td>
-                <td>${g.shadow_status ? resultBadge(g.shadow_status) : g.outcome === "SKIPPED" ? "pending" : "—"}</td>
-                <td>${pnl == null ? "—" : `<span class="pnl ${pnl >= 0 ? "pnl-pos" : "pnl-neg"}">${pnl >= 0 ? "+" : ""}${pnl.toFixed(4)}</span>`}</td>
+                <td>${result ? resultBadge(result) : pending ? resultBadge(null) : "—"}</td>
+                <td>${pnl == null ? "—" : `<span class="pnl ${Number(pnl) >= 0 ? "pnl-pos" : "pnl-neg"}">${Number(pnl) >= 0 ? "+" : ""}${Number(pnl).toFixed(4)}</span>`}</td>
               </tr>`;
               })
               .join("")
@@ -1083,6 +1096,7 @@
       } catch (e) {
         $("tbody").innerHTML = errorRow(COLS, esc(e.message));
       } finally {
+        loading = false;
         setReloadLoading(reloadBtn, false);
       }
     }

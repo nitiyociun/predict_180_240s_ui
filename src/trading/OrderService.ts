@@ -1,4 +1,3 @@
-import type { ExitPolicyComparison } from "./ExitPolicyComparison";
 import type { AppConfig } from "../config/AppConfig";
 import { TradingIdentity } from "../domain/TradingIdentity";
 import type {
@@ -20,6 +19,8 @@ import {
 	type MarketDataService,
 	TradeSkipped,
 } from "../market/MarketDataService";
+import { evaluateDecisionResearch } from "./DecisionResearch";
+import type { ExitPolicyComparison } from "./ExitPolicyComparison";
 import type { SettlementService } from "./SettlementService";
 import type { SignalGateService } from "./SignalGateService";
 import type { WindowGuard } from "./WindowGuard";
@@ -83,6 +84,85 @@ export class OrderService {
 		private readonly logger: AppLogger,
 	) {}
 
+	private async observeDecisionResearch(
+		payload: PythonPredictionPayload,
+	): Promise<void> {
+		const d = payload.decision_research;
+		if (!d || !this.config.decisionShadowEnabled) return;
+		try {
+			const confidence = Math.max(d.probability_up, 1 - d.probability_up);
+			const side = d.probability_up >= 0.5 ? "UP" : "DOWN";
+			const preliminary = evaluateDecisionResearch(
+				d,
+				null,
+				this.config.decisionMinConfidence,
+				this.config.decisionMaxLossUsdt,
+			);
+			if (preliminary.reason !== "invalid_or_unavailable_quote") {
+				this.logger.log("DECISION_SHADOW", "Decision abstained", {
+					...d,
+					...preliminary,
+				});
+				return;
+			}
+			const age = Date.now() - Date.parse(payload.timestamp_utc);
+			if (age < -1000 || age > 5000) throw new Error("Stale prediction");
+			const amount = this.config.orderAmountMinUsdt;
+			if (
+				!Number.isFinite(amount) ||
+				amount <= 0 ||
+				amount > this.config.decisionMaxLossUsdt
+			)
+				throw new Error("Minimum order exceeds shadow loss budget");
+			const { market } = await this.marketData.getActiveMarket(
+				payload.candle_open_ts,
+				payload.snapshot_seconds,
+			);
+			const fetchStart = Date.now();
+			const book = await this.marketData.getDirectionalBook(market, side);
+			const fill = this.marketData.simulateMarketBuy(
+				book.asks,
+				amount,
+				market.feeRateBps,
+			);
+			const quote = {
+				cost: fill.costUsdt,
+				netShares: fill.netShares,
+				availableCost: book.asks.reduce(
+					(sum, [price, quantity]) => sum + price * quantity,
+					0,
+				),
+				ageMs: Date.now() - fetchStart,
+			};
+			const decision = evaluateDecisionResearch(
+				d,
+				quote,
+				this.config.decisionMinConfidence,
+				this.config.decisionMaxLossUsdt,
+			);
+			this.logger.log(
+				"DECISION_SHADOW",
+				"Quote evaluated without placing an order",
+				{
+					...d,
+					...decision,
+					side,
+					confidence,
+					quote,
+					market_id: market.id,
+					candle_open_ts: payload.candle_open_ts,
+					snapshot_seconds: payload.snapshot_seconds,
+				},
+			);
+		} catch (error) {
+			this.logger.warn("DECISION_SHADOW", "Quote unavailable; no trade", {
+				reason: error instanceof Error ? error.message : String(error),
+				candle_open_ts: payload.candle_open_ts,
+				snapshot_seconds: payload.snapshot_seconds,
+			});
+		}
+	}
+
 	processPythonPrediction(payload: PythonPredictionPayload): Promise<void> {
 		return this.processMultiModelPrediction(
 			payload,
@@ -103,6 +183,8 @@ export class OrderService {
 				snapshotSeconds: payload.snapshot_seconds,
 			},
 			async () => {
+				// Research output never enters consensus or the order executor.
+				void this.observeDecisionResearch(payload);
 				const acceptedEntries = Object.entries(
 					payload.predictions_by_model,
 				).filter(

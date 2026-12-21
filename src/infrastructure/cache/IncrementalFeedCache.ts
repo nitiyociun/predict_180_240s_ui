@@ -23,6 +23,7 @@ interface FeedCacheEntry<TRow, TMeta> {
 	total: number;
 	meta: TMeta;
 	dirty: boolean;
+	refreshedAt: number;
 }
 
 const DEFAULT_DELTA_LIMIT = 500;
@@ -38,6 +39,7 @@ export class IncrementalFeedCache<TRow, TMeta> {
 	constructor(
 		private readonly maxKeys = DEFAULT_MAX_KEYS,
 		private readonly deltaLimit = DEFAULT_DELTA_LIMIT,
+		private readonly refreshAfterMs = Infinity,
 	) {}
 
 	async getPage(
@@ -103,8 +105,12 @@ export class IncrementalFeedCache<TRow, TMeta> {
 			this.entries.set(cacheKey, entry);
 		}
 
-		if (!entry || entry.dirty || entry.items.length === 0) {
-			const initialLimit = Math.max(pageSize, neededEnd);
+		// Mutable rows can be updated by another process without a new ID.
+		if (
+			!entry || entry.dirty || entry.items.length === 0 ||
+			Date.now() - entry.refreshedAt >= this.refreshAfterMs
+		) {
+			const initialLimit = Math.max(pageSize, neededEnd, entry?.items.length ?? 0);
 			const initial = await source.fetchInitial(initialLimit);
 			const fresh = this.buildEntry(
 				initial.rows,
@@ -202,7 +208,7 @@ export class IncrementalFeedCache<TRow, TMeta> {
 			}
 		}
 		items.sort(source.compareDesc);
-		return { items, seenIds, total, meta, dirty: false };
+		return { items, seenIds, total, meta, dirty: false, refreshedAt: Date.now() };
 	}
 
 	private setEntry(key: string, entry: FeedCacheEntry<TRow, TMeta>): void {

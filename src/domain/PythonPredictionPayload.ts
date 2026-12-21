@@ -1,4 +1,32 @@
-import type { PythonPredictionPayload } from "./types";
+import type {
+	DecisionResearchPrediction,
+	PythonPredictionPayload,
+} from "./types";
+
+function parseDecisionResearch(
+	value: unknown,
+): DecisionResearchPrediction | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	const d = value as Record<string, unknown>;
+	const probability = (v: unknown): v is number =>
+		typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+	if (
+		!probability(d.probability_up) ||
+		!probability(d.reversal_probability) ||
+		!probability(d.threshold) ||
+		d.threshold < 0.5 ||
+		(d.current_direction !== "UP" && d.current_direction !== "DOWN") ||
+		d.shadow_only !== true
+	)
+		return null;
+	return {
+		probability_up: d.probability_up,
+		reversal_probability: d.reversal_probability,
+		current_direction: d.current_direction,
+		threshold: d.threshold,
+		shadow_only: true,
+	};
+}
 
 export function parsePythonPrediction(value: unknown): PythonPredictionPayload {
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -84,5 +112,8 @@ export function parsePythonPrediction(value: unknown): PythonPredictionPayload {
 			}
 		}
 	}
-	return payload as unknown as PythonPredictionPayload;
+	return {
+		...payload,
+		decision_research: parseDecisionResearch(payload.decision_research),
+	} as unknown as PythonPredictionPayload;
 }
