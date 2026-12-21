@@ -21,6 +21,30 @@ nohup bun run worker </dev/null > worker.log 2>&1 &
 nohup bun run start </dev/null > server.log 2>&1 &
 
 docker run --rm \
+  --platform linux/arm64 \
+  --env-file .env \
+  -v "$(pwd):/output" \
+  postgres:19 \
+  sh -c 'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+    -c "\copy orders TO /output/data/orders.csv CSV HEADER" \
+    -c "\copy signals TO /output/data/signals.csv CSV HEADER" \
+    -c "\copy exit_policy_trials TO /output/exit_policy_trials.csv CSV HEADER" \
+    -c "\copy logs TO /output/data/logs.csv CSV HEADER"'
+
+docker run --rm \
+  --platform linux/arm64 \
+  --env-file .env \
+  -v "$(pwd)/data:/output" \
+  postgres:19 \
+  sh -c '
+    DB_URL=$(printf "%s" "$DATABASE_URL" | sed "s/@localhost:/@host.docker.internal:/; s/@127.0.0.1:/@host.docker.internal:/; s/@0.0.0.0:/@host.docker.internal:/")
+    psql "$DB_URL" -v ON_ERROR_STOP=1 \
+      -c "\copy orders TO /output/orders.csv CSV HEADER" \
+      -c "\copy signals TO /output/signals.csv CSV HEADER" \
+      -c "\copy logs TO /output/logs.csv CSV HEADER"
+  '
+
+docker run --rm \
   -e TARGET_DATABASE_URL="$TARGET_DATABASE_URL" \
   -v "$PWD/data/backup:/backup:ro" \
   postgres:17.12 \

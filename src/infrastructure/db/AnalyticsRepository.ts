@@ -34,8 +34,8 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 				wins: Number(r.wins),
 				win_rate: Number(r.win_rate),
 				avg_entry: r.avg_entry == null ? null : Number(r.avg_entry),
-			mean_confidence: Number(r.mean_confidence),
-			brier_score: Number(r.brier_score),
+				mean_confidence: Number(r.mean_confidence),
+				brier_score: Number(r.brier_score),
 				net_pnl: Number(r.net_pnl),
 			}));
 

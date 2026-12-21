@@ -1,7 +1,3 @@
-import {
-	ExitPolicyComparison,
-	ExitPolicyRepository,
-} from "../trading/ExitPolicyComparison";
 import { AppConfig } from "../config/AppConfig";
 import { TradingIdentity } from "../domain/TradingIdentity";
 import { DryRunExecutor } from "../execution/DryRunExecutor";
@@ -38,6 +34,10 @@ import { PredictApiClient } from "../infrastructure/predict/PredictApiClient";
 import { PythonPredictionService } from "../infrastructure/python/PythonPredictionService";
 import { MarketDataService } from "../market/MarketDataService";
 import { ExitMonitorService } from "../trading/ExitMonitorService";
+import {
+	ExitPolicyComparison,
+	ExitPolicyRepository,
+} from "../trading/ExitPolicyComparison";
 import { OrderService } from "../trading/OrderService";
 import { SettlementService } from "../trading/SettlementService";
 import { SignalGateService } from "../trading/SignalGateService";

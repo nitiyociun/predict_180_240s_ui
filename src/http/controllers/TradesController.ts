@@ -19,19 +19,30 @@ export class TradesController {
 		const direction = url.searchParams.get("direction");
 		const resultStatus = url.searchParams.get("result");
 		if (snapshot && snapshot !== "180" && snapshot !== "240") {
-			return Response.json({ success: false, error: "Invalid snapshot filter." }, { status: 400 });
+			return Response.json(
+				{ success: false, error: "Invalid snapshot filter." },
+				{ status: 400 },
+			);
 		}
 		if (direction && direction !== "UP" && direction !== "DOWN") {
-			return Response.json({ success: false, error: "Invalid direction filter." }, { status: 400 });
+			return Response.json(
+				{ success: false, error: "Invalid direction filter." },
+				{ status: 400 },
+			);
 		}
 		const validResults = ["OPEN", "WIN", "LOSS", "PUSH", "EXITED", "UNFILLED"];
 		if (resultStatus && !validResults.includes(resultStatus)) {
-			return Response.json({ success: false, error: "Invalid result filter." }, { status: 400 });
+			return Response.json(
+				{ success: false, error: "Invalid result filter." },
+				{ status: 400 },
+			);
 		}
 		const filters: TradeTableFilters = {
 			...(snapshot ? { snapshotSeconds: Number(snapshot) as 180 | 240 } : {}),
 			...(direction ? { direction: direction as "UP" | "DOWN" } : {}),
-			...(resultStatus ? { resultStatus: resultStatus as TradeTableFilters["resultStatus"] } : {}),
+			...(resultStatus
+				? { resultStatus: resultStatus as TradeTableFilters["resultStatus"] }
+				: {}),
 		};
 
 		try {

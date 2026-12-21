@@ -185,7 +185,9 @@ export class OrderRepository implements IOrderRepository {
 			`SELECT COUNT(*) AS count FROM orders ${clause}`,
 			args as string[],
 		);
-		const total = Number((countRows[0] as { count?: number | string } | undefined)?.count ?? 0);
+		const total = Number(
+			(countRows[0] as { count?: number | string } | undefined)?.count ?? 0,
+		);
 		const rows = await this.db.sql.unsafe(
 			`SELECT * FROM orders ${clause} ORDER BY created_at DESC, id DESC LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
 			[...args, limit, offset] as string[],

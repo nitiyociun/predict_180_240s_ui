@@ -1,6 +1,6 @@
-import type { ExitPolicyRepository } from "../../trading/ExitPolicyComparison";
 import type { IAnalyticsRepository } from "../../infrastructure/db/interfaces";
 import type { AppLogger } from "../../infrastructure/logging/AppLogger";
+import type { ExitPolicyRepository } from "../../trading/ExitPolicyComparison";
 
 export class PerformanceController {
 	constructor(

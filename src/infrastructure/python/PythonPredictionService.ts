@@ -6,7 +6,6 @@ import type { AppLogger } from "../logging/AppLogger";
 
 export { parsePythonPrediction };
 
-const PROCESS_TIMEOUT_MS = 15 * 60 * 1000;
 const RESTART_DELAY_MS = 2_000;
 const STREAM_DRAIN_TIMEOUT_MS = 5_000;
 
@@ -102,12 +101,7 @@ export class PythonPredictionService {
 		while (this.running) {
 			try {
 				const result = await this.runOnce();
-				if (result.timedOut) {
-					this.logger.error(
-						"PYTHON",
-						"Prediction CLI timed out and was stopped",
-					);
-				} else if (result.exitCode !== 0 && this.running) {
+				if (result.exitCode !== 0 && this.running) {
 					this.logger.error("PYTHON", "Prediction CLI exited with a failure", {
 						exitCode: result.exitCode,
 					});
@@ -123,10 +117,7 @@ export class PythonPredictionService {
 		}
 	}
 
-	private async runOnce(): Promise<{
-		exitCode: number;
-		timedOut: boolean;
-	}> {
+	private async runOnce(): Promise<{ exitCode: number }> {
 		const args = [this.executable, "main.py", "live"];
 		const child = this.spawnProcess(args, {
 			cwd: this.projectPath,
@@ -164,22 +155,14 @@ export class PythonPredictionService {
 				});
 			}
 		});
-		let timeoutId: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<"timeout">((resolve) => {
-			timeoutId = setTimeout(() => resolve("timeout"), PROCESS_TIMEOUT_MS);
-		});
-		const outcome = await Promise.race([
-			child.exited.then((exitCode) => ({ exitCode, timedOut: false as const })),
-			timeout.then(() => ({ exitCode: -1, timedOut: true as const })),
-		]);
-		if (timeoutId) clearTimeout(timeoutId);
-		if (outcome.timedOut) await this.terminate(child);
+
+		const exitCode = await child.exited;
 		await Promise.race([
 			stdoutTask,
 			new Promise((resolve) => setTimeout(resolve, STREAM_DRAIN_TIMEOUT_MS)),
 		]);
 		if (this.child === child) this.child = null;
-		return outcome;
+		return { exitCode };
 	}
 
 	private async terminate(child: PythonChild): Promise<void> {

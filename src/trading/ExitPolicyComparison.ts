@@ -360,8 +360,7 @@ export class ExitPolicyComparison {
 		if (t.current_exit && t.confirmed_exit) return;
 		const state = this.ut.getState();
 		if (
-			!state ||
-			!state.ready ||
+			!state?.ready ||
 			!state.connected ||
 			state.lastPrice === null ||
 			state.lastTradeAt === null ||

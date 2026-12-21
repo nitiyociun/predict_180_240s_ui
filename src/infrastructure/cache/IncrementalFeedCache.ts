@@ -107,10 +107,16 @@ export class IncrementalFeedCache<TRow, TMeta> {
 
 		// Mutable rows can be updated by another process without a new ID.
 		if (
-			!entry || entry.dirty || entry.items.length === 0 ||
+			!entry ||
+			entry.dirty ||
+			entry.items.length === 0 ||
 			Date.now() - entry.refreshedAt >= this.refreshAfterMs
 		) {
-			const initialLimit = Math.max(pageSize, neededEnd, entry?.items.length ?? 0);
+			const initialLimit = Math.max(
+				pageSize,
+				neededEnd,
+				entry?.items.length ?? 0,
+			);
 			const initial = await source.fetchInitial(initialLimit);
 			const fresh = this.buildEntry(
 				initial.rows,
@@ -208,7 +214,14 @@ export class IncrementalFeedCache<TRow, TMeta> {
 			}
 		}
 		items.sort(source.compareDesc);
-		return { items, seenIds, total, meta, dirty: false, refreshedAt: Date.now() };
+		return {
+			items,
+			seenIds,
+			total,
+			meta,
+			dirty: false,
+			refreshedAt: Date.now(),
+		};
 	}
 
 	private setEntry(key: string, entry: FeedCacheEntry<TRow, TMeta>): void {
