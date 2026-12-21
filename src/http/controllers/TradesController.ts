@@ -24,7 +24,7 @@ export class TradesController {
 		if (direction && direction !== "UP" && direction !== "DOWN") {
 			return Response.json({ success: false, error: "Invalid direction filter." }, { status: 400 });
 		}
-		const validResults = ["OPEN", "WIN", "LOSS", "PUSH", "EXITED"];
+		const validResults = ["OPEN", "WIN", "LOSS", "PUSH", "EXITED", "UNFILLED"];
 		if (resultStatus && !validResults.includes(resultStatus)) {
 			return Response.json({ success: false, error: "Invalid result filter." }, { status: 400 });
 		}

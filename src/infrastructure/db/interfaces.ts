@@ -73,7 +73,7 @@ export interface IOrderRepository {
 export type TradeTableFilters = {
 	snapshotSeconds?: 180 | 240;
 	direction?: "UP" | "DOWN";
-	resultStatus?: "OPEN" | "WIN" | "LOSS" | "PUSH" | "EXITED";
+	resultStatus?: "OPEN" | "WIN" | "LOSS" | "PUSH" | "EXITED" | "UNFILLED";
 };
 
 export interface ISignalRepository {

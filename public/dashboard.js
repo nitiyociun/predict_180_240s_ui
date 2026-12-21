@@ -635,7 +635,21 @@
     const COLS = 14;
     const data = new Map();
     let page = 0;
+    let requestId = 0;
     const $ = (id) => document.getElementById("trading-" + id);
+
+    const filterIds = ["snapshot", "direction", "result"];
+    filterIds.forEach((id) => {
+      $("filter-" + id).addEventListener("change", () => {
+        page = 0;
+        load();
+      });
+    });
+    $("filter-clear")?.addEventListener("click", () => {
+      filterIds.forEach((id) => { $("filter-" + id).value = ""; });
+      page = 0;
+      load();
+    });
 
     // Wire the per-tab mode toggle
     document.querySelectorAll("[data-trading-mode]").forEach((btn) => {
@@ -660,11 +674,18 @@
       if (titleEl)
         titleEl.textContent = isLive ? "Live Trades" : "Paper Trades (Dry-Run)";
 
+      const currentRequest = ++requestId;
+      const params = new URLSearchParams({ page });
+      filterIds.forEach((id) => {
+        const value = $("filter-" + id).value;
+        if (value) params.set(id, value);
+      });
       setReloadLoading(reloadBtn, true);
       $("tbody").innerHTML = loadingRow(COLS);
       try {
-        const res = await fetch(endpoint + "?page=" + page);
+        const res = await fetch(endpoint + "?" + params);
         const json = await res.json();
+        if (currentRequest !== requestId) return;
         if (!json.success) throw new Error(json.error);
 
         const s = json.stats;
@@ -701,7 +722,9 @@
         if (!trades.length) {
           $("tbody").innerHTML = emptyRow(
             COLS,
-            isLive ? "No live trades yet" : "No paper trades yet",
+            filterIds.some((id) => $("filter-" + id).value)
+              ? "No trades match these filters"
+              : isLive ? "No live trades yet" : "No paper trades yet",
           );
           return;
         }
@@ -740,9 +763,9 @@
           })
           .join("");
       } catch (e) {
-        $("tbody").innerHTML = errorRow(COLS, e.message);
+        if (currentRequest === requestId) $("tbody").innerHTML = errorRow(COLS, e.message);
       } finally {
-        setReloadLoading(reloadBtn, false);
+        if (currentRequest === requestId) setReloadLoading(reloadBtn, false);
       }
     }
 
