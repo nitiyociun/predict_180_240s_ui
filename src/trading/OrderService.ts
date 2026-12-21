@@ -234,10 +234,10 @@ export class OrderService {
 					};
 				}
 				const result = await this.processSignal(body, ip, receivedAt);
-				if (result.status >= 400) {
+				if (result.status >= 500) {
 					this.logger.warn(
 						"POST /order",
-						"Consensus prediction did not place an order",
+						"Consensus prediction failed",
 						{
 							status: result.status,
 							response: result.body,

@@ -60,18 +60,20 @@ docker run --rm \
 
 find src -type f -name "*.ts" | sort | while read f; do echo "===== $f ====="; cat "$f"; echo; done
 find . \
-  -type d \( -name node_modules -o -name .git \) -prune -o \
-  -type f \
-  ! -name ".DS_Store" \
-  ! -name ".env" \
-  ! -name "*.lock" \
-  -print | sort | while read -r f; do
-    echo ""
-    echo "========================================"
-    echo "===== $f ====="
-    echo "========================================"
-    cat "$f"
-    echo ""
+  \( -type d \( -name node_modules -o -name .git -o -name data \) -prune \) -o \
+  \( -type f \
+    ! -name ".DS_Store" \
+    ! -name ".env" \
+    ! -name ".env.*" \
+    ! -name "*.lock" \
+    ! -name "a.txt" \
+    -print0 \) |
+while IFS= read -r -d '' f; do
+    printf '\n========================================\n'
+    printf '===== %s =====\n' "$f"
+    printf '========================================\n'
+    cat -- "$f"
+    printf '\n'
 done
 
 bun install
