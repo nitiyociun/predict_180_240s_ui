@@ -171,6 +171,56 @@ export class OrderService {
 		).then(() => undefined);
 	}
 
+	private async shadowPriceRejected180s(
+		body: LivePredictionPayload,
+		signalId: string,
+		ip: string,
+	): Promise<void> {
+		try {
+			const { round, market } = await this.marketData.getActiveMarket(
+				body.candle_open_ts,
+				body.snapshot_seconds,
+			);
+			const book = await this.marketData.getDirectionalBook(
+				market,
+				body.predict_direction as Direction,
+			);
+			this.marketData.checkLiquidity(
+				book,
+				String(this.config.orderAmountMinUsdt),
+				market.title,
+				body.candle_open_ts,
+				body.snapshot_seconds,
+			);
+			const fill = this.marketData.simulateMarketBuy(
+				book.asks,
+				this.config.orderAmountMinUsdt,
+				market.feeRateBps,
+			);
+			await this.signalRepo.updateShadowQuote(signalId, {
+				market_id: String(market.id),
+				market_ends_at: round.endsAt,
+				entry_price: fill.avgPrice,
+				net_shares: fill.netShares,
+				fee_usdt: fill.feeUsdt,
+				expected_return:
+					(body.confidence * fill.netShares - fill.costUsdt) / fill.costUsdt,
+				amount_usdt: this.config.orderAmountMinUsdt,
+			});
+		} catch (error) {
+			this.logger.warn(
+				"POST /order",
+				"180s rejected signal shadow quote unavailable",
+				{
+					ip,
+					candle_open_ts: body.candle_open_ts,
+					snapshot_seconds: body.snapshot_seconds,
+					error: error instanceof Error ? error.message : String(error),
+				},
+			);
+		}
+	}
+
 	async processMultiModelPrediction(
 		payload: PythonPredictionPayload,
 		ip: string,
@@ -235,15 +285,11 @@ export class OrderService {
 				}
 				const result = await this.processSignal(body, ip, receivedAt);
 				if (result.status >= 500) {
-					this.logger.warn(
-						"POST /order",
-						"Consensus prediction failed",
-						{
-							status: result.status,
-							response: result.body,
-							candle_open_ts: payload.candle_open_ts,
-						},
-					);
+					this.logger.warn("POST /order", "Consensus prediction failed", {
+						status: result.status,
+						response: result.body,
+						candle_open_ts: payload.candle_open_ts,
+					});
 				}
 				return {
 					status: result.status,
@@ -319,6 +365,7 @@ export class OrderService {
 			outcome: SignalOutcome,
 			reason: string | null,
 			extra: Partial<SignalRecord> = {},
+			afterRecorded?: (signalId: string) => void,
 		): void => {
 			this.signalRepo
 				.insertSignal({
@@ -337,6 +384,7 @@ export class OrderService {
 					reason,
 					...extra,
 				})
+				.then((signalId) => afterRecorded?.(signalId))
 				.catch((err) => {
 					this.logger.log("POST /order", "Failed to record signal", {
 						error: err instanceof Error ? err.message : String(err),
@@ -357,7 +405,21 @@ export class OrderService {
 
 		const validationErr = this.signalGate.validatePayload(body, ip);
 		if (validationErr) {
-			recordSignal("REJECTED", validationErr.error);
+			const is180sConfidenceRejection =
+				snapshot_seconds === 180 &&
+				validationErr.error.startsWith(
+					"180s snapshot requires confidence strictly above ",
+				);
+			recordSignal(
+				"REJECTED",
+				validationErr.error,
+				{},
+				is180sConfidenceRejection
+					? (signalId) => {
+							void this.shadowPriceRejected180s(body, signalId, ip);
+						}
+					: undefined,
+			);
 			return {
 				status: validationErr.status,
 				body: { success: false, error: validationErr.error },
@@ -423,36 +485,65 @@ export class OrderService {
 			);
 
 			if (utConflict !== null) {
-				const { round, market } = await this.marketData.getActiveMarket(
+				let shadowFields: Partial<SignalRecord> = {};
+				try {
+					const { round, market } = await this.marketData.getActiveMarket(
+						candle_open_ts,
+						snapshot_seconds,
+					);
+					const book = await this.marketData.getDirectionalBook(
+						market,
+						direction,
+					);
+					this.marketData.checkLiquidity(
+						book,
+						String(this.config.orderAmountMinUsdt),
+						market.title,
+						candle_open_ts,
+						snapshot_seconds,
+					);
+					const fill = this.marketData.simulateMarketBuy(
+						book.asks,
+						this.config.orderAmountMinUsdt,
+						market.feeRateBps,
+					);
+					shadowFields = {
+						market_id: String(market.id),
+						market_ends_at: round.endsAt,
+						entry_price: fill.avgPrice,
+						net_shares: fill.netShares,
+						fee_usdt: fill.feeUsdt,
+						expected_return:
+							(confidence * fill.netShares - fill.costUsdt) / fill.costUsdt,
+						amount_usdt: this.config.orderAmountMinUsdt,
+					};
+				} catch (error) {
+					this.logger.warn(
+						"POST /order",
+						"UT Bot conflict quote unavailable; recording skip without quote",
+						{
+							candle_open_ts,
+							error: error instanceof Error ? error.message : String(error),
+						},
+					);
+				}
+
+				this.logger.log("POST /order", `Skipped — ${utConflict}`, {
+					ip,
 					candle_open_ts,
-					snapshot_seconds,
-				);
-				const book = await this.marketData.getDirectionalBook(
-					market,
+					confidence,
 					direction,
-				);
-				this.marketData.checkLiquidity(
-					book,
-					String(this.config.orderAmountMinUsdt),
-					market.title,
-					candle_open_ts,
-					snapshot_seconds,
-				);
-				const fill = this.marketData.simulateMarketBuy(
-					book.asks,
-					this.config.orderAmountMinUsdt,
-					market.feeRateBps,
-				);
-				throw new TradeSkipped(utConflict, {
-					marketId: market.id,
-					endsAt: round.endsAt,
-					avgPrice: fill.avgPrice,
-					netShares: fill.netShares,
-					feeUsdt: fill.feeUsdt,
-					expectedReturn:
-						(confidence * fill.netShares - fill.costUsdt) / fill.costUsdt,
-					amountUsdt: this.config.orderAmountMinUsdt,
 				});
+				recordSignal("SKIPPED", utConflict, shadowFields);
+				return {
+					status: 200,
+					body: {
+						success: true,
+						order_placed: false,
+						skipped: true,
+						reason: utConflict,
+					},
+				};
 			}
 
 			const amount = await this.sizer.chooseOrderAmount(
@@ -615,6 +706,26 @@ export class OrderService {
 			}
 			const message =
 				err instanceof Error ? err.message : "Order placement failed";
+			if (/^(?:no|insufficient) ask liquidity\b/i.test(message)) {
+				const reason = `no_liquidity: ${message}`;
+				this.logger.warn("POST /order", "Skipped — no liquidity", {
+					ip,
+					candle_open_ts,
+					snapshot_seconds,
+					direction: predict_direction,
+					reason,
+				});
+				recordSignal("SKIPPED", reason);
+				return {
+					status: 200,
+					body: {
+						success: true,
+						order_placed: false,
+						skipped: true,
+						reason,
+					},
+				};
+			}
 			this.logger.log("POST /order", "Order failed", {
 				ip,
 				candle_open_ts,

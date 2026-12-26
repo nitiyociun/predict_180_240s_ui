@@ -193,7 +193,8 @@ export class SignalRepository implements ISignalRepository {
       `;
 			const shadow = await this.db.sql<ShadowStatRow[]>`
         SELECT
-          CASE WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
+          CASE WHEN reason LIKE 'no_liquidity:%' THEN 'NO_LIQUIDITY'
+               WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
                WHEN reason LIKE 'Entry price%'  THEN 'MAX_ENTRY_PRICE'
                WHEN reason LIKE 'UT Bot%'       THEN 'UT_BOT'
                ELSE 'other' END                                                   AS rule,
@@ -219,7 +220,8 @@ export class SignalRepository implements ISignalRepository {
     `;
 		const shadow = await this.db.sql<ShadowStatRow[]>`
       SELECT
-        CASE WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
+        CASE WHEN reason LIKE 'no_liquidity:%' THEN 'NO_LIQUIDITY'
+             WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
              WHEN reason LIKE 'Entry price%'  THEN 'MAX_ENTRY_PRICE'
              WHEN reason LIKE 'UT Bot%'       THEN 'UT_BOT'
              ELSE 'other' END                                                   AS rule,
@@ -240,12 +242,40 @@ export class SignalRepository implements ISignalRepository {
       SELECT id, candle_open_ts, direction, market_id, market_ends_at,
              amount_usdt, net_shares, dry_run
       FROM signals
-      WHERE outcome = 'SKIPPED'
+      WHERE (outcome = 'SKIPPED'
+          OR (outcome = 'REJECTED'
+              AND reason LIKE '180s snapshot requires confidence strictly above %'))
         AND shadow_status  IS NULL
         AND market_id      IS NOT NULL
         AND market_ends_at IS NOT NULL
         AND net_shares     IS NOT NULL
         AND amount_usdt    IS NOT NULL
+    `;
+	}
+
+	async updateShadowQuote(
+		id: string,
+		quote: Pick<
+			SignalRecord,
+			| "market_id"
+			| "market_ends_at"
+			| "amount_usdt"
+			| "entry_price"
+			| "net_shares"
+			| "fee_usdt"
+			| "expected_return"
+		>,
+	): Promise<void> {
+		await this.db.sql`
+      UPDATE signals
+      SET market_id = ${quote.market_id ?? null},
+          market_ends_at = ${quote.market_ends_at ?? null},
+          amount_usdt = ${quote.amount_usdt ?? null},
+          entry_price = ${quote.entry_price ?? null},
+          net_shares = ${quote.net_shares ?? null},
+          fee_usdt = ${quote.fee_usdt ?? null},
+          expected_return = ${quote.expected_return ?? null}
+      WHERE id = ${id}
     `;
 	}
 

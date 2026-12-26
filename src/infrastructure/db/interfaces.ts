@@ -102,6 +102,19 @@ export interface ISignalRepository {
 	): Promise<DbSignal[]>;
 	getSignalStats(dryRun?: boolean | null): Promise<SignalStats>;
 	getPendingShadows(): Promise<PendingShadow[]>;
+	updateShadowQuote(
+		id: string,
+		quote: Pick<
+			SignalRecord,
+			| "market_id"
+			| "market_ends_at"
+			| "amount_usdt"
+			| "entry_price"
+			| "net_shares"
+			| "fee_usdt"
+			| "expected_return"
+		>,
+	): Promise<void>;
 	settleShadow(id: string, status: string, pnl: number): Promise<void>;
 }
 

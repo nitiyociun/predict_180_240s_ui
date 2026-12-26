@@ -418,7 +418,7 @@ export class SettlementService {
 					this.logger.withLogRef(
 						sig.candle_open_ts ?? "unknown",
 						() =>
-							this.logger.log("SHADOW", "Skipped signal settled", {
+							this.logger.log("SHADOW", "Shadow signal settled", {
 								signalId: sig.id,
 								status,
 								wouldHavePnl: pnl.toFixed(4),
@@ -429,7 +429,7 @@ export class SettlementService {
 					this.logger.withLogRef(
 						sig.candle_open_ts ?? "unknown",
 						() =>
-							this.logger.log("SHADOW", "Failed to settle skipped signal", {
+							this.logger.log("SHADOW", "Failed to settle shadow signal", {
 								signalId: sig.id,
 								error: err instanceof Error ? err.message : String(err),
 							}),
