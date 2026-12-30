@@ -710,12 +710,24 @@ a.candle-ts-link:hover {
   table-layout: fixed;
 }
 
-.logs-col-time { width: 90px; }
-.logs-col-created { width: 110px; }
-.logs-col-candle { width: 145px; }
-.logs-col-tag { width: 130px; }
-.logs-col-message { width: 340px; }
-.logs-col-data { width: 370px; }
+.logs-col-time {
+  width: 90px;
+}
+.logs-col-created {
+  width: 110px;
+}
+.logs-col-candle {
+  width: 145px;
+}
+.logs-col-tag {
+  width: 130px;
+}
+.logs-col-message {
+  width: 340px;
+}
+.logs-col-data {
+  width: 370px;
+}
 
 .logs-table td:nth-child(-n + 5) {
   white-space: nowrap;
@@ -977,6 +989,20 @@ td.log-data-cell {
 .perf-section-head span {
   font-size: 11px;
   color: var(--muted);
+}
+
+.daily-stop-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-stop-controls .log-input {
+  width: 88px;
+}
+
+#daily-stop-section .perf-section-head {
+  flex-wrap: wrap;
 }
 
 /* ── Hourly heatmap ──────────────────────────────────────── */

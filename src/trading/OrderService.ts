@@ -19,44 +19,41 @@ import {
 	type MarketDataService,
 	TradeSkipped,
 } from "../market/MarketDataService";
-import { evaluateDecisionResearch } from "./DecisionResearch";
 import type { ExitPolicyComparison } from "./ExitPolicyComparison";
 import type { SettlementService } from "./SettlementService";
 import type { SignalGateService } from "./SignalGateService";
 import type { WindowGuard } from "./WindowGuard";
 
-export function buildConsensusSignal(
+export function buildPredictionSignal(
 	payload: PythonPredictionPayload,
 ): LivePredictionPayload | null {
 	const predictions = Object.values(payload.predictions_by_model);
-	if (predictions.length < 2) return null;
-	const direction = predictions[0]?.predict_direction;
+	if (predictions.length !== 1) return null;
+	const prediction = predictions[0];
+	if (!prediction) return null;
+	const direction = prediction.predict_direction;
+	if (direction !== "UP" && direction !== "DOWN") return null;
+	const p = prediction.probability_up;
+	const confidence = Math.max(p, 1 - p);
 	if (
-		(direction !== "UP" && direction !== "DOWN") ||
-		predictions.some((prediction) => prediction.predict_direction !== direction)
-	) {
+		!Number.isFinite(p) ||
+		p < 0 ||
+		p > 1 ||
+		(direction === "UP" && p < 0.5) ||
+		(direction === "DOWN" && p >= 0.5) ||
+		Math.abs(prediction.confidence - confidence) > 0.00001
+	)
 		return null;
-	}
 	return {
 		event: payload.event,
 		timestamp_utc: payload.timestamp_utc,
 		candle_open_ts: payload.candle_open_ts,
 		snapshot_seconds: payload.snapshot_seconds,
 		predict_direction: direction,
-		probability_up:
-			predictions.reduce(
-				(sum, prediction) => sum + prediction.probability_up,
-				0,
-			) / predictions.length,
-		confidence: Math.min(
-			...predictions.map((prediction) => prediction.confidence),
-		),
-		threshold: Math.max(
-			...predictions.map((prediction) => prediction.threshold),
-		),
-		model_type: [
-			...new Set(predictions.map((prediction) => prediction.model_type)),
-		].join(","),
+		probability_up: p,
+		confidence: prediction.confidence,
+		threshold: prediction.threshold,
+		model_type: prediction.model_name,
 		price_usdt: payload.price_usdt ?? 0,
 		snapshot_price_usdt: payload.price_usdt ?? 0,
 		candle_open_price: payload.candle_open_price ?? null,
@@ -83,85 +80,6 @@ export class OrderService {
 		private readonly exitComparison: ExitPolicyComparison,
 		private readonly logger: AppLogger,
 	) {}
-
-	private async observeDecisionResearch(
-		payload: PythonPredictionPayload,
-	): Promise<void> {
-		const d = payload.decision_research;
-		if (!d || !this.config.decisionShadowEnabled) return;
-		try {
-			const confidence = Math.max(d.probability_up, 1 - d.probability_up);
-			const side = d.probability_up >= 0.5 ? "UP" : "DOWN";
-			const preliminary = evaluateDecisionResearch(
-				d,
-				null,
-				this.config.decisionMinConfidence,
-				this.config.decisionMaxLossUsdt,
-			);
-			if (preliminary.reason !== "invalid_or_unavailable_quote") {
-				this.logger.log("DECISION_SHADOW", "Decision abstained", {
-					...d,
-					...preliminary,
-				});
-				return;
-			}
-			const age = Date.now() - Date.parse(payload.timestamp_utc);
-			if (age < -1000 || age > 5000) throw new Error("Stale prediction");
-			const amount = this.config.orderAmountMinUsdt;
-			if (
-				!Number.isFinite(amount) ||
-				amount <= 0 ||
-				amount > this.config.decisionMaxLossUsdt
-			)
-				throw new Error("Minimum order exceeds shadow loss budget");
-			const { market } = await this.marketData.getActiveMarket(
-				payload.candle_open_ts,
-				payload.snapshot_seconds,
-			);
-			const fetchStart = Date.now();
-			const book = await this.marketData.getDirectionalBook(market, side);
-			const fill = this.marketData.simulateMarketBuy(
-				book.asks,
-				amount,
-				market.feeRateBps,
-			);
-			const quote = {
-				cost: fill.costUsdt,
-				netShares: fill.netShares,
-				availableCost: book.asks.reduce(
-					(sum, [price, quantity]) => sum + price * quantity,
-					0,
-				),
-				ageMs: Date.now() - fetchStart,
-			};
-			const decision = evaluateDecisionResearch(
-				d,
-				quote,
-				this.config.decisionMinConfidence,
-				this.config.decisionMaxLossUsdt,
-			);
-			this.logger.log(
-				"DECISION_SHADOW",
-				"Quote evaluated without placing an order",
-				{
-					...d,
-					...decision,
-					side,
-					confidence,
-					quote,
-					market_id: market.id,
-					candle_open_ts: payload.candle_open_ts,
-					snapshot_seconds: payload.snapshot_seconds,
-				},
-			);
-		} catch (error) {
-			this.logger.warn("DECISION_SHADOW", "Quote unavailable; no trade", {
-				reason: error instanceof Error ? error.message : String(error),
-				candle_open_ts: payload.candle_open_ts,
-				snapshot_seconds: payload.snapshot_seconds,
-			});
-		}
-	}
 
 	processPythonPrediction(payload: PythonPredictionPayload): Promise<void> {
 		return this.processMultiModelPrediction(
@@ -233,17 +151,8 @@ export class OrderService {
 				snapshotSeconds: payload.snapshot_seconds,
 			},
 			async () => {
-				// Research output never enters consensus or the order executor.
-				void this.observeDecisionResearch(payload);
-				const acceptedEntries = Object.entries(
-					payload.predictions_by_model,
-				).filter(
-					([modelName]) =>
-						this.config.livePredictionsModelAllowlist.size === 0 ||
-						this.config.livePredictionsModelAllowlist.has(modelName),
-				);
-				const acceptedPredictions = Object.fromEntries(acceptedEntries);
-				for (const [modelName, model] of acceptedEntries) {
+				const entries = Object.entries(payload.predictions_by_model);
+				for (const [modelName, model] of entries) {
 					this.logger.log(
 						"LIVE_PREDICTION",
 						`Model prediction received: ${modelName} ${model.predict_direction}`,
@@ -263,22 +172,13 @@ export class OrderService {
 						},
 					);
 				}
-				const acceptedPayload: PythonPredictionPayload = {
-					event: payload.event,
-					timestamp_utc: payload.timestamp_utc,
-					candle_open_ts: payload.candle_open_ts,
-					snapshot_seconds: payload.snapshot_seconds,
-					price_usdt: payload.price_usdt,
-					candle_open_price: payload.candle_open_price,
-					predictions_by_model: acceptedPredictions,
-				};
-				const body = buildConsensusSignal(acceptedPayload);
+				const body = buildPredictionSignal(payload);
 				if (!body) {
 					return {
 						status: 200,
 						body: {
 							success: true,
-							logged_models: acceptedEntries.map(([name]) => name),
+							logged_models: entries.map(([name]) => name),
 							order_placed: false,
 						},
 					};
@@ -295,7 +195,7 @@ export class OrderService {
 					status: result.status,
 					body: {
 						...result.body,
-						logged_models: acceptedEntries.map(([name]) => name),
+						logged_models: entries.map(([name]) => name),
 						order_placed:
 							result.status < 400 && result.body.order_placed !== false,
 					},

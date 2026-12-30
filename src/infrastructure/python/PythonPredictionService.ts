@@ -33,6 +33,7 @@ async function pythonEnvironment(
 
 type PythonChild = {
 	stdout: ReadableStream<Uint8Array> | null;
+	stderr?: ReadableStream<Uint8Array> | null;
 	exited: Promise<number>;
 	kill: (signal?: number | NodeJS.Signals) => void;
 };
@@ -42,7 +43,7 @@ type SpawnOptions = {
 	env: Record<string, string>;
 	stdin: "ignore";
 	stdout: "pipe";
-	stderr: "ignore";
+	stderr: "pipe";
 };
 
 export type PythonSpawn = (
@@ -104,6 +105,7 @@ export class PythonPredictionService {
 				if (result.exitCode !== 0 && this.running) {
 					this.logger.error("PYTHON", "Prediction CLI exited with a failure", {
 						exitCode: result.exitCode,
+						diagnostic: result.diagnostic,
 					});
 				}
 			} catch (error) {
@@ -117,7 +119,7 @@ export class PythonPredictionService {
 		}
 	}
 
-	private async runOnce(): Promise<{ exitCode: number }> {
+	private async runOnce(): Promise<{ exitCode: number; diagnostic?: string }> {
 		const args = [this.executable, "main.py", "live"];
 		const child = this.spawnProcess(args, {
 			cwd: this.projectPath,
@@ -129,9 +131,10 @@ export class PythonPredictionService {
 			},
 			stdin: "ignore",
 			stdout: "pipe",
-			stderr: "ignore",
+			stderr: "pipe",
 		});
 		this.child = child;
+		const stderrTask = this.readStderr(child.stderr ?? null);
 		const stdoutTask = this.readLines(child.stdout, async (line) => {
 			if (!line.trim()) return;
 			let value: unknown;
@@ -162,7 +165,58 @@ export class PythonPredictionService {
 			new Promise((resolve) => setTimeout(resolve, STREAM_DRAIN_TIMEOUT_MS)),
 		]);
 		if (this.child === child) this.child = null;
-		return { exitCode };
+		const stderr = await Promise.race([
+			stderrTask,
+			new Promise<string>((resolve) =>
+				setTimeout(() => resolve(""), STREAM_DRAIN_TIMEOUT_MS),
+			),
+		]);
+		return {
+			exitCode,
+			diagnostic: exitCode === 0 ? undefined : this.errorDiagnostic(stderr),
+		};
+	}
+
+	private async readStderr(
+		stream: ReadableStream<Uint8Array> | null,
+	): Promise<string> {
+		if (!stream) return "";
+		const reader = stream.getReader();
+		const decoder = new TextDecoder();
+		let tail = "";
+		try {
+			while (true) {
+				const { value, done } = await reader.read();
+				tail = (
+					tail +
+					(done ? decoder.decode() : decoder.decode(value, { stream: true }))
+				).slice(-12000);
+				if (done) return tail;
+			}
+		} catch {
+			return tail;
+		} finally {
+			reader.releaseLock();
+		}
+	}
+
+	private errorDiagnostic(stderr: string): string | undefined {
+		const lines = stderr.split(/[\r\n]+/);
+		const details: string[] = [];
+		for (const line of lines) {
+			const frame = line.match(
+				/^\s*File "([^"\n]+)", line (\d+)(?:, in ([\w<>]+))?/,
+			);
+			if (frame)
+				details.push(
+					`${frame[1]}:${frame[2]}${frame[3] ? ` in ${frame[3]}` : ""}`,
+				);
+			const error = line.match(
+				/^([\w.]+(?:Error|Exception|Violation|Failure))(?::|$)/,
+			);
+			if (error?.[1]) details.push(error[1]);
+		}
+		return details.length ? details.slice(-10).join(" | ") : undefined;
 	}
 
 	private async terminate(child: PythonChild): Promise<void> {

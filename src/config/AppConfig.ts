@@ -53,7 +53,6 @@ export class AppConfig {
 	readonly apiToken: string;
 	readonly pythonProjectPath: string;
 	readonly pythonExecutable: string;
-	readonly livePredictionsModelAllowlist: ReadonlySet<string>;
 
 	readonly utBotEnabled: boolean;
 	readonly utBotKeyValue: number;
@@ -62,9 +61,6 @@ export class AppConfig {
 	readonly utBotFailOpen: boolean;
 	readonly utBotConflictDistanceThreshold: number;
 
-	readonly decisionShadowEnabled: boolean;
-	readonly decisionMinConfidence: number;
-	readonly decisionMaxLossUsdt: number;
 	readonly exitEnabled: boolean;
 	readonly exitCandle5ReversalEnabled: boolean;
 	readonly exitK: number;
@@ -119,12 +115,6 @@ export class AppConfig {
 		this.apiToken = optional("API_TOKEN", "").trim();
 		this.pythonProjectPath = optional("PYTHON_PROJECT_PATH", "").trim();
 		this.pythonExecutable = optional("PYTHON_EXECUTABLE", "").trim();
-		this.livePredictionsModelAllowlist = new Set(
-			optional("LIVE_PREDICTIONS_MODEL_ALLOWLIST", "")
-				.split(",")
-				.map((name) => name.trim())
-				.filter(Boolean),
-		);
 
 		this.utBotEnabled = optional("UT_BOT_ENABLED", "false") === "true";
 		this.utBotKeyValue = num("UT_BOT_KEY_VALUE", "1");
@@ -136,10 +126,6 @@ export class AppConfig {
 			"0.0006",
 		);
 
-		this.decisionShadowEnabled =
-			optional("DECISION_SHADOW_ENABLED", "true") === "true";
-		this.decisionMinConfidence = num("DECISION_MIN_CONFIDENCE", "0.8");
-		this.decisionMaxLossUsdt = num("DECISION_MAX_LOSS_USDT", "1");
 		this.exitEnabled = optional("EXIT_ENABLED", "false") === "true";
 		this.exitCandle5ReversalEnabled =
 			optional("EXIT_CANDLE5_REVERSAL_ENABLED", "false") === "true";

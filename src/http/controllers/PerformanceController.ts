@@ -67,6 +67,33 @@ export class PerformanceController {
 						directional:
 							await this.analyticsRepo.getDirectionalPerformance(dryRun),
 					});
+				case "daily-stops": {
+					const amount = Number(url.searchParams.get("amount") ?? "1");
+					const multiplier = Number(url.searchParams.get("multiplier") ?? "3");
+					if (
+						!Number.isFinite(amount * multiplier) ||
+						amount <= 0 ||
+						multiplier <= 0
+					) {
+						return Response.json(
+							{
+								success: false,
+								error: "Amount and multiplier must be positive finite numbers",
+							},
+							{ status: 400 },
+						);
+					}
+					return Response.json({
+						success: true,
+						amount,
+						multiplier,
+						rows: await this.analyticsRepo.getDailyStops(
+							dryRun,
+							amount,
+							multiplier,
+						),
+					});
+				}
 				case "daily":
 					return Response.json({
 						success: true,

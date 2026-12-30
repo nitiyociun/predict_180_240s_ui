@@ -1,5 +1,6 @@
 import type {
 	CalibrationRow,
+	DailyStopRow,
 	DailySummaryRow,
 	DirectionalPerfRow,
 	EdgeBucketRow,
@@ -115,6 +116,64 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 		}));
 	}
 
+	async getDailyStops(
+		dryRun: boolean,
+		amount: number,
+		multiplier: number,
+	): Promise<DailyStopRow[]> {
+		const limit = amount * multiplier;
+		const rows = await this.db.sql<
+			{
+				date: string;
+				stop_at_trade: number | null;
+				stop_time_utc: string | null;
+				stop_reason: "PROFIT" | "LOSS" | null;
+				peak_pnl: number;
+				lowest_pnl: number;
+				end_pnl: number;
+				total_trades: number;
+				pnl_if_stopped: number;
+			}[]
+		>`
+      WITH settled AS (
+        SELECT id, COALESCE(NULLIF(resolved_at, '')::timestamptz, created_at::timestamptz) AS settled_at,
+               net_pnl_usdt::float AS pnl
+        FROM orders
+        WHERE dry_run = ${dryRun ? 1 : 0}
+          AND result_status IN ('WIN','LOSS','PUSH','EXITED') AND net_pnl_usdt IS NOT NULL
+      ), daily_trades AS (
+        SELECT *, (settled_at AT TIME ZONE 'UTC')::date AS day,
+          ROW_NUMBER() OVER (PARTITION BY (settled_at AT TIME ZONE 'UTC')::date ORDER BY settled_at, id) AS trade_no,
+          SUM(pnl) OVER (PARTITION BY (settled_at AT TIME ZONE 'UTC')::date ORDER BY settled_at, id ROWS UNBOUNDED PRECEDING) AS running_pnl
+        FROM settled
+      ), days AS (
+        SELECT day, COUNT(*) AS total_trades, GREATEST(0, MAX(running_pnl)) AS peak_pnl,
+               LEAST(0, MIN(running_pnl)) AS lowest_pnl, SUM(pnl) AS end_pnl,
+               MIN(trade_no) FILTER (WHERE running_pnl >= ${limit} OR running_pnl <= ${-limit}) AS stop_at_trade
+        FROM daily_trades GROUP BY day
+      )
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS date, d.stop_at_trade,
+             to_char(s.settled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stop_time_utc,
+             CASE WHEN s.running_pnl >= ${limit} THEN 'PROFIT'
+                  WHEN s.running_pnl <= ${-limit} THEN 'LOSS' ELSE NULL END AS stop_reason,
+             d.peak_pnl, d.lowest_pnl, d.end_pnl, d.total_trades,
+             COALESCE(s.running_pnl, d.end_pnl) AS pnl_if_stopped
+      FROM days d LEFT JOIN daily_trades s ON s.day = d.day AND s.trade_no = d.stop_at_trade
+      ORDER BY d.day DESC
+    `;
+		return rows.map((r) => ({
+			date: r.date,
+			stop_at_trade: r.stop_at_trade == null ? null : Number(r.stop_at_trade),
+			stop_time_utc: r.stop_time_utc,
+			stop_reason: r.stop_reason,
+			peak_pnl: Number(r.peak_pnl),
+			lowest_pnl: Number(r.lowest_pnl),
+			end_pnl: Number(r.end_pnl),
+			total_trades: Number(r.total_trades),
+			pnl_if_stopped: Number(r.pnl_if_stopped),
+		}));
+	}
+
 	async getDailySummary(dryRun: boolean): Promise<DailySummaryRow[]> {
 		const dryRunInt = dryRun ? 1 : 0;
 		const rows = await this.db.sql<
@@ -124,6 +183,9 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 				wins: string;
 				losses: string;
 				total_pnl: number;
+				gross_win: number;
+				gross_loss: number;
+				profit_factor: number | null;
 				filled_usdt: number;
 				roi: number;
 			}[]
@@ -135,6 +197,14 @@ export class AnalyticsRepository implements IAnalyticsRepository {
         SUM(CASE WHEN result_status = 'LOSS' THEN 1 ELSE 0 END) AS losses,
         SUM(CASE WHEN result_status IN ('WIN','LOSS','PUSH','EXITED')
                  THEN net_pnl_usdt::float      ELSE NULL END) AS total_pnl,
+        COALESCE(SUM(GREATEST(net_pnl_usdt::float, 0)) FILTER
+          (WHERE result_status IN ('WIN','LOSS','PUSH','EXITED') AND net_pnl_usdt IS NOT NULL), 0) AS gross_win,
+        COALESCE(SUM(GREATEST(-net_pnl_usdt::float, 0)) FILTER
+          (WHERE result_status IN ('WIN','LOSS','PUSH','EXITED') AND net_pnl_usdt IS NOT NULL), 0) AS gross_loss,
+        SUM(GREATEST(net_pnl_usdt::float, 0)) FILTER
+          (WHERE result_status IN ('WIN','LOSS','PUSH','EXITED') AND net_pnl_usdt IS NOT NULL) /
+        NULLIF(SUM(GREATEST(-net_pnl_usdt::float, 0)) FILTER
+          (WHERE result_status IN ('WIN','LOSS','PUSH','EXITED') AND net_pnl_usdt IS NOT NULL), 0) AS profit_factor,
         SUM(CASE WHEN result_status IN ('WIN','LOSS','PUSH','EXITED')
                  THEN order_amount_usdt::float ELSE NULL END) AS filled_usdt,
         CASE
@@ -156,7 +226,10 @@ export class AnalyticsRepository implements IAnalyticsRepository {
 			trades: Number(r.trades),
 			wins: Number(r.wins),
 			losses: Number(r.losses),
-			total_pnl: Number(r.total_pnl),
+			total_pnl: r.total_pnl == null ? null : Number(r.total_pnl),
+			gross_win: Number(r.gross_win),
+			gross_loss: Number(r.gross_loss),
+			profit_factor: r.profit_factor == null ? null : Number(r.profit_factor),
 			filled_usdt: Number(r.filled_usdt),
 			roi: Number(r.roi),
 		}));

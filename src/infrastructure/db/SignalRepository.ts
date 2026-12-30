@@ -187,54 +187,45 @@ export class SignalRepository implements ISignalRepository {
 	}
 
 	async getSignalStats(dryRun: boolean | null = null): Promise<SignalStats> {
-		if (dryRun === null) {
-			const byOutcome = await this.db.sql<{ outcome: string; count: number }[]>`
-        SELECT outcome, COUNT(*) AS count FROM signals GROUP BY outcome ORDER BY count DESC
-      `;
-			const shadow = await this.db.sql<ShadowStatRow[]>`
-        SELECT
-          CASE WHEN reason LIKE 'no_liquidity:%' THEN 'NO_LIQUIDITY'
-               WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
-               WHEN reason LIKE 'Entry price%'  THEN 'MAX_ENTRY_PRICE'
-               WHEN reason LIKE 'UT Bot%'       THEN 'UT_BOT'
-               ELSE 'other' END                                                   AS rule,
-          COUNT(*)                                                                AS skipped,
-          SUM(CASE WHEN shadow_status IN ('WIN','LOSS','PUSH') THEN 1 ELSE 0 END) AS settled,
-          SUM(CASE WHEN shadow_status = 'WIN'  THEN 1 ELSE 0 END)                AS wins,
-          SUM(CASE WHEN shadow_status = 'LOSS' THEN 1 ELSE 0 END)                AS losses,
-          COALESCE(SUM(shadow_net_pnl), 0)                                        AS net_pnl
-        FROM signals
-        WHERE outcome = 'SKIPPED'
-        GROUP BY rule
-      `;
-			return { byOutcome, shadow };
-		}
-
-		const dryRunInt = dryRun ? 1 : 0;
-		const byOutcome = await this.db.sql<{ outcome: string; count: number }[]>`
-      SELECT outcome, COUNT(*) AS count
-      FROM signals
-      WHERE dry_run = ${dryRunInt}
-      GROUP BY outcome
-      ORDER BY count DESC
+		const mode = dryRun === null ? null : dryRun ? 1 : 0;
+		const outcomes = await this.db.sql<{ outcome: string; count: number }[]>`
+      SELECT outcome, COUNT(*) AS count FROM signals
+      WHERE (${mode}::integer IS NULL OR dry_run = ${mode})
+      GROUP BY outcome ORDER BY count DESC
     `;
-		const shadow = await this.db.sql<ShadowStatRow[]>`
+		const rows = await this.db.sql<ShadowStatRow[]>`
       SELECT
-        CASE WHEN reason LIKE 'no_liquidity:%' THEN 'NO_LIQUIDITY'
-             WHEN reason LIKE 'Edge%'         THEN 'MIN_EDGE'
-             WHEN reason LIKE 'Entry price%'  THEN 'MAX_ENTRY_PRICE'
-             WHEN reason LIKE 'UT Bot%'       THEN 'UT_BOT'
-             ELSE 'other' END                                                   AS rule,
-        COUNT(*)                                                                AS skipped,
-        SUM(CASE WHEN shadow_status IN ('WIN','LOSS','PUSH') THEN 1 ELSE 0 END) AS settled,
-        SUM(CASE WHEN shadow_status = 'WIN'  THEN 1 ELSE 0 END)                AS wins,
-        SUM(CASE WHEN shadow_status = 'LOSS' THEN 1 ELSE 0 END)                AS losses,
-        COALESCE(SUM(shadow_net_pnl), 0)                                        AS net_pnl
+        CASE WHEN reason LIKE 'Edge%' THEN 'MIN_EDGE'
+             WHEN reason LIKE 'Entry price%' THEN 'MAX_ENTRY_PRICE'
+             WHEN reason LIKE 'UT Bot%' THEN 'UT_BOT'
+             WHEN reason LIKE 'no_liquidity:%' THEN 'NO_LIQUIDITY'
+             WHEN reason LIKE '180s snapshot%' THEN 'MIN_CONFIDENCE_180S'
+             ELSE 'other' END AS rule,
+        COUNT(*) AS skipped,
+        COUNT(*) FILTER (WHERE shadow_status IN ('WIN','LOSS','PUSH')) AS settled,
+        COUNT(*) FILTER (WHERE shadow_status = 'WIN') AS wins,
+        COUNT(*) FILTER (WHERE shadow_status = 'LOSS') AS losses,
+        ROUND((100.0 * COUNT(*) FILTER (WHERE shadow_status = 'WIN')
+          / NULLIF(COUNT(*) FILTER (WHERE shadow_status IN ('WIN','LOSS')), 0))::numeric, 1) AS win_rate_pct,
+        ROUND(COALESCE(SUM(shadow_net_pnl), 0)::numeric, 4) AS net_pnl
       FROM signals
-      WHERE outcome = 'SKIPPED' AND dry_run = ${dryRunInt}
-      GROUP BY rule
+      WHERE (${mode}::integer IS NULL OR dry_run = ${mode})
+        AND (outcome = 'SKIPPED'
+          OR (outcome = 'REJECTED' AND reason LIKE '180s snapshot%'))
+      GROUP BY 1 ORDER BY 1
     `;
-		return { byOutcome, shadow };
+		return {
+			byOutcome: outcomes.map((r) => ({ ...r, count: Number(r.count) })),
+			shadow: rows.map((r) => ({
+				...r,
+				skipped: Number(r.skipped),
+				settled: Number(r.settled),
+				wins: Number(r.wins),
+				losses: Number(r.losses),
+				win_rate_pct: r.win_rate_pct == null ? null : Number(r.win_rate_pct),
+				net_pnl: Number(r.net_pnl),
+			})),
+		};
 	}
 
 	async getPendingShadows(): Promise<PendingShadow[]> {

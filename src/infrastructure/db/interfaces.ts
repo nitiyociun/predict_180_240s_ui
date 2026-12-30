@@ -1,6 +1,7 @@
 import type {
 	ActualFill,
 	CalibrationRow,
+	DailyStopRow,
 	DailySummaryRow,
 	DashboardOverview,
 	DbLog,
@@ -164,6 +165,11 @@ export interface IAnalyticsRepository {
 	getCalibration(dryRun: boolean, sinceMs?: number): Promise<CalibrationRow[]>;
 	getDirectionalPerformance(dryRun: boolean): Promise<DirectionalPerfRow[]>;
 	getDailySummary(dryRun: boolean): Promise<DailySummaryRow[]>;
+	getDailyStops(
+		dryRun: boolean,
+		amount: number,
+		multiplier: number,
+	): Promise<DailyStopRow[]>;
 	getTotalSettledCount(dryRun: boolean): Promise<number>;
 	getHourlyPerformance(
 		dryRun: boolean,

@@ -106,8 +106,10 @@
     }
     renderCountdown();
     renderCurrentWindow();
-    if (refreshSecsLeft % 15 === 0 &&
-        document.getElementById("tab-signals")?.style.display === "") {
+    if (
+      refreshSecsLeft % 15 === 0 &&
+      document.getElementById("tab-signals")?.style.display === ""
+    ) {
       signalsTab.load(true);
     }
   }
@@ -646,7 +648,9 @@
       });
     });
     $("filter-clear")?.addEventListener("click", () => {
-      filterIds.forEach((id) => { $("filter-" + id).value = ""; });
+      filterIds.forEach((id) => {
+        $("filter-" + id).value = "";
+      });
       page = 0;
       load();
     });
@@ -724,7 +728,9 @@
             COLS,
             filterIds.some((id) => $("filter-" + id).value)
               ? "No trades match these filters"
-              : isLive ? "No live trades yet" : "No paper trades yet",
+              : isLive
+                ? "No live trades yet"
+                : "No paper trades yet",
           );
           return;
         }
@@ -763,7 +769,8 @@
           })
           .join("");
       } catch (e) {
-        if (currentRequest === requestId) $("tbody").innerHTML = errorRow(COLS, e.message);
+        if (currentRequest === requestId)
+          $("tbody").innerHTML = errorRow(COLS, e.message);
       } finally {
         if (currentRequest === requestId) setReloadLoading(reloadBtn, false);
       }
@@ -1059,16 +1066,15 @@
 
         const sh = json.stats.shadow;
         $("shadow").innerHTML = sh.length
-          ? '<div class="calib-title">Skipped signals — what they would have done (shadow trades)</div>' +
-            "<table><thead><tr><th>Skipped by</th><th>Skipped</th><th>Settled</th><th>Wins</th><th>Losses</th><th>Would-be win rate</th><th>Would-be net PnL</th></tr></thead><tbody>" +
+          ? '<div class="calib-title">Skipped and rejected signals — shadow trades</div>' +
+            "<table><thead><tr><th>Reason</th><th>Signals</th><th>Settled</th><th>Wins</th><th>Losses</th><th>Would-be win rate</th><th>Would-be net PnL</th></tr></thead><tbody>" +
             sh
               .map((r) => {
-                const wr =
-                  r.wins + r.losses > 0 ? r.wins / (r.wins + r.losses) : null;
+                const wr = r.win_rate_pct;
                 return `<tr>
                 <td>${esc(r.rule)}</td><td>${r.skipped}</td><td>${r.settled}</td>
                 <td>${r.wins}</td><td>${r.losses}</td>
-                <td>${wr == null ? "—" : (wr * 100).toFixed(1) + "%"}</td>
+                <td>${wr == null ? "—" : Number(wr).toFixed(1) + "%"}</td>
                 <td><span class="pnl ${r.net_pnl >= 0 ? "pnl-pos" : "pnl-neg"}">${r.net_pnl >= 0 ? "+" : ""}${r.net_pnl.toFixed(4)}</span></td>
               </tr>`;
               })
@@ -1098,8 +1104,10 @@
                 const pnl = traded ? g.order_net_pnl_usdt : g.shadow_net_pnl;
                 const pending = traded
                   ? Boolean(g.order_row_id)
-                  : g.outcome === "SKIPPED" && g.market_id != null &&
-                    g.net_shares != null && g.amount_usdt != null;
+                  : g.outcome === "SKIPPED" &&
+                    g.market_id != null &&
+                    g.net_shares != null &&
+                    g.amount_usdt != null;
                 return `<tr>
                 <td>${fmtSmart(g.created_at)}</td>
                 <td>${candleTsLink(g.candle_open_ts)}</td>
@@ -1281,7 +1289,7 @@
      ══════════════════════════════════════════════════════════ */
   const perfTab = (() => {
     const DIR_COLS = 6;
-    const DAILY_COLS = 9;
+    const DAILY_COLS = 12;
     const HOURLY_COLS = 8;
 
     // Wire the per-tab mode toggle
@@ -1298,22 +1306,103 @@
       });
     });
 
+    async function loadDailyStops() {
+      const tbody = document.getElementById("perf-daily-stop-tbody");
+      if (!tbody) return;
+      const amount = Number(document.getElementById("daily-stop-amount").value);
+      const multiplier = Number(
+        document.getElementById("daily-stop-multiplier").value,
+      );
+      const limit = document.getElementById("daily-stop-limit");
+      if (!(
+        amount > 0 &&
+        multiplier > 0 &&
+        Number.isFinite(amount * multiplier)
+      )) {
+        tbody.innerHTML = errorRow(9, "Enter a positive amount and multiplier");
+        return;
+      }
+      limit.textContent = `Daily limits ±${(amount * multiplier).toFixed(2)} USDT`;
+      tbody.innerHTML = loadingRow(9);
+      const params = new URLSearchParams({
+        mode: state.perfMode,
+        amount,
+        multiplier,
+      });
+      try {
+        const res = await fetch("/api/performance/daily-stops?" + params);
+        const data = await res.json();
+        if (!res.ok || !data.success)
+          throw new Error(data.error || "Daily stop simulation unavailable");
+        const rows = data.rows || [];
+        const tfoot = document.getElementById("perf-daily-stop-tfoot");
+        tbody.innerHTML = rows.length
+          ? rows
+              .map(
+                (r) => `<tr>
+          <td>${esc(r.date)}</td><td><span class="badge ${r.stop_reason === "PROFIT" ? "badge-up" : r.stop_reason === "LOSS" ? "badge-down" : "badge-market"}">${esc(r.stop_reason || "No stop")}</span></td>
+          <td>${r.stop_at_trade == null ? "—" : Number(r.stop_at_trade)}</td>
+          <td>${esc(r.stop_time_utc ? r.stop_time_utc.slice(11, 19) : "—")}</td>
+          <td>${pnlSpan(r.peak_pnl)}</td><td>${pnlSpan(r.lowest_pnl)}</td>
+          <td>${pnlSpan(r.end_pnl)}</td><td>${Number(r.total_trades)}</td>
+          <td>${pnlSpan(r.pnl_if_stopped)}</td></tr>`,
+              )
+              .join("")
+          : emptyRow(9, "No settled trades yet");
+        if (tfoot) {
+          if (rows.length) {
+            const sumIfStopped = rows.reduce(
+              (acc, r) =>
+                acc + (r.pnl_if_stopped != null ? Number(r.pnl_if_stopped) : 0),
+              0,
+            );
+            tfoot.innerHTML = `<tr class="summary-row"><td colspan="8" style="text-align:right;font-weight:600;">Sum P&amp;L if stopped</td><td>${pnlSpan(sumIfStopped)}</td></tr>`;
+          } else {
+            tfoot.innerHTML = "";
+          }
+        }
+      } catch (e) {
+        tbody.innerHTML = errorRow(9, e.message);
+      }
+    }
+
+    document
+      .getElementById("daily-stop-form")
+      ?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void loadDailyStops();
+      });
+
     async function loadExitPolicyComparison() {
       const el = document.getElementById("perf-exit-policy");
       if (!el) return;
       try {
         const response = await fetch("/api/performance/exit-policy");
         const data = await response.json();
-        if (!response.ok || !data.success) throw new Error("Comparison unavailable");
+        if (!response.ok || !data.success)
+          throw new Error("Comparison unavailable");
         const c = data.coverage || {};
         const rows = data.policies || [];
-        const names = { hold: "Hold to expiry", current: "Current exits", confirmed_reversal: "Confirmed reversal" };
-        el.innerHTML = `<p>Paired trials: ${Number(c.paired || 0)} · Pending: ${Number(c.pending || 0)} · Incomplete: ${Number(c.incomplete || 0)} · Unpriced: ${Number(c.unpriced || 0)}</p>` +
-          (rows.length ? "<table><thead><tr><th>Policy</th><th>Trials</th><th>Losses</th><th>Net PnL</th><th>Mean PnL</th><th>Worst trade</th><th>Max drawdown</th></tr></thead><tbody>" +
-            rows.map((r) => `<tr><td>${names[r.policy] || "Unknown"}</td><td>${Number(r.trials)}</td><td>${Number(r.losing_trials)}</td><td>${Number(r.net_pnl_usdt).toFixed(4)}</td><td>${Number(r.mean_pnl_usdt).toFixed(4)}</td><td>${Number(r.worst_pnl_usdt).toFixed(4)}</td><td>${Number(r.max_drawdown_usdt).toFixed(4)}</td></tr>`).join("") +
-            "</tbody></table>" : "<p>No complete paired trials yet.</p>");
+        const names = {
+          hold: "Hold to expiry",
+          current: "Current exits",
+          confirmed_reversal: "Confirmed reversal",
+        };
+        el.innerHTML =
+          `<p>Paired trials: ${Number(c.paired || 0)} · Pending: ${Number(c.pending || 0)} · Incomplete: ${Number(c.incomplete || 0)} · Unpriced: ${Number(c.unpriced || 0)}</p>` +
+          (rows.length
+            ? "<table><thead><tr><th>Policy</th><th>Trials</th><th>Losses</th><th>Net PnL</th><th>Mean PnL</th><th>Worst trade</th><th>Max drawdown</th></tr></thead><tbody>" +
+              rows
+                .map(
+                  (r) =>
+                    `<tr><td>${names[r.policy] || "Unknown"}</td><td>${Number(r.trials)}</td><td>${Number(r.losing_trials)}</td><td>${Number(r.net_pnl_usdt).toFixed(4)}</td><td>${Number(r.mean_pnl_usdt).toFixed(4)}</td><td>${Number(r.worst_pnl_usdt).toFixed(4)}</td><td>${Number(r.max_drawdown_usdt).toFixed(4)}</td></tr>`,
+                )
+                .join("") +
+              "</tbody></table>"
+            : "<p>No complete paired trials yet.</p>");
       } catch {
-        el.textContent = "Comparison unavailable. Check migration 003 and the worker.";
+        el.textContent =
+          "Comparison unavailable. Check migration 003 and the worker.";
       }
     }
 
@@ -1458,6 +1547,7 @@
     }
 
     async function load() {
+      void loadDailyStops();
       const dirTbody = document.getElementById("perf-dir-tbody");
       const dailyTbody = document.getElementById("perf-daily-tbody");
       const entryTbody = document.getElementById("perf-entry-tbody");
@@ -1481,15 +1571,37 @@
 
       try {
         const mode = "?mode=" + encodeURIComponent(state.perfMode);
-        const sections = ["summary", "directional", "daily", "calibration", "entry-price", "edge", "hourly"];
-        const results = await Promise.all(sections.map(async (section) => {
-          const path = section === "hourly" ? "/api/hourly-performance" : "/api/performance/" + section;
-          const response = await fetch(path + mode);
-          const payload = await response.json();
-          if (!response.ok || !payload.success) throw new Error(payload.error || `Failed to load ${section}`);
-          return payload;
-        }));
-        const [summaryJson, directionalJson, dailyJson, calibrationJson, entryJson, edgeJson, hourlyJson] = results;
+        const sections = [
+          "summary",
+          "directional",
+          "daily",
+          "calibration",
+          "entry-price",
+          "edge",
+          "hourly",
+        ];
+        const results = await Promise.all(
+          sections.map(async (section) => {
+            const path =
+              section === "hourly"
+                ? "/api/hourly-performance"
+                : "/api/performance/" + section;
+            const response = await fetch(path + mode);
+            const payload = await response.json();
+            if (!response.ok || !payload.success)
+              throw new Error(payload.error || `Failed to load ${section}`);
+            return payload;
+          }),
+        );
+        const [
+          summaryJson,
+          directionalJson,
+          dailyJson,
+          calibrationJson,
+          entryJson,
+          edgeJson,
+          hourlyJson,
+        ] = results;
 
         meta.textContent =
           (state.perfMode === "live" ? "Live" : "Dry-Run") +
@@ -1578,6 +1690,9 @@
                 <td><span class="pnl pnl-pos">${r.wins}</span></td>
                 <td><span class="pnl pnl-neg">${r.losses}</span></td>
                 <td>${wr == null ? "—" : (wr * 100).toFixed(1) + "%"}</td>
+                <td>${pnlSpan(r.gross_win)}</td>
+                <td>${pnlSpan(-r.gross_loss)}</td>
+                <td>${r.profit_factor != null ? numFmt(r.profit_factor, 2) : r.gross_win > 0 && r.gross_loss === 0 ? "∞" : "—"}</td>
                 <td>${pnlSpan(r.total_pnl)}</td>
                 <td>${r.trades > 0 && r.total_pnl != null ? pnlSpan(r.total_pnl / r.trades) : "—"}</td>
                 <td>${r.filled_usdt != null ? Number(r.filled_usdt).toFixed(2) + " USDT" : "—"}</td>

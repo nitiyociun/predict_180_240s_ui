@@ -107,14 +107,6 @@ export interface PythonModelPrediction {
 	edge_down?: number | null;
 }
 
-export interface DecisionResearchPrediction {
-	probability_up: number;
-	reversal_probability: number;
-	current_direction: "UP" | "DOWN";
-	threshold: number;
-	shadow_only: true;
-}
-
 export interface PythonPredictionPayload {
 	event: "live_prediction.created";
 	timestamp_utc: string;
@@ -125,7 +117,6 @@ export interface PythonPredictionPayload {
 	ask_up?: number | null;
 	ask_down?: number | null;
 	predictions_by_model: Record<string, PythonModelPrediction>;
-	decision_research?: DecisionResearchPrediction | null;
 }
 
 export interface OrderRecord {
@@ -244,6 +235,7 @@ export interface DbSignal extends Required<Omit<SignalRecord, "dry_run">> {
 }
 
 export interface ShadowStatRow {
+	win_rate_pct: number | null;
 	rule: string;
 	skipped: number;
 	settled: number;
@@ -348,7 +340,22 @@ export interface DirectionalPerfRow {
 	pnl: number | null;
 }
 
+export interface DailyStopRow {
+	date: string;
+	stop_at_trade: number | null;
+	stop_time_utc: string | null;
+	stop_reason: "PROFIT" | "LOSS" | null;
+	peak_pnl: number;
+	lowest_pnl: number;
+	end_pnl: number;
+	total_trades: number;
+	pnl_if_stopped: number;
+}
+
 export interface DailySummaryRow {
+	gross_win: number;
+	gross_loss: number;
+	profit_factor: number | null;
 	date: string;
 	trades: number;
 	wins: number;

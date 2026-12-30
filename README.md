@@ -28,7 +28,7 @@ docker run --rm \
   sh -c 'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
     -c "\copy orders TO /output/data/orders.csv CSV HEADER" \
     -c "\copy signals TO /output/data/signals.csv CSV HEADER" \
-    -c "\copy exit_policy_trials TO /output/exit_policy_trials.csv CSV HEADER" \
+    -c "\copy exit_policy_trials TO /output/data/exit_policy_trials.csv CSV HEADER" \
     -c "\copy logs TO /output/data/logs.csv CSV HEADER"'
 
 docker run --rm \
@@ -73,13 +73,13 @@ Set `PYTHON_PROJECT_PATH` to the Python repository root and `PYTHON_EXECUTABLE` 
 
 The worker disables webhook delivery only for the Python process it launches, because the worker already consumes its stdout. Standalone Python runs can still use the configured webhook.
 
-The Python payload is validated and passed to the existing order pipeline. An order is considered only when at least two model outputs are present and every model predicts the same `UP` or `DOWN` direction. Disagreement or `NO_TRADE` skips that snapshot. Existing gate checks, duplicate-candle protection, order execution, and PostgreSQL persistence remain in the shared order pipeline.
+The Python payload is validated and passed to the existing order pipeline. It accepts one prediction from predictions_by_model. Python supplies its direction and confidence. Existing entry gates, duplicate-candle protection and persistence remain active.
 
-The `POST /order` receiver also accepts the multi-model `live_prediction.created` payload. Set `API_TOKEN` to a nonblank secret to enable the webhook, and include the matching `Authorization: Bearer <API_TOKEN>` header on each request. If `API_TOKEN` is unset or blank, the server still starts but `/order` is disabled and returns HTTP 503. Requests with a wrong or missing token when the webhook is enabled receive HTTP 401. The receiver reads predictions only from `predictions_by_model`, logs each allowed model as an individual log row, and ignores `models` and other extra fields. `LIVE_PREDICTIONS_MODEL_ALLOWLIST` is optional: set it to `classic_ta,stationary_flow` to accept only those `model_name` values; an empty value accepts all map entries. The same allowlist applies to Python CLI predictions. Trading still requires at least two allowed models to agree.
+The POST /order receiver also accepts the live_prediction.created payload. Set API_TOKEN to a nonblank secret to enable the webhook and include the matching Authorization: Bearer token header. Without a token, /order returns HTTP 503. The receiver reads predictions_by_model and expects one prediction per snapshot.
 
 ### Run trading services without an HTTP port
 
-Use `bun run worker` to run the Python predictor, database persistence, UT Bot, settlement, and order execution without starting the Bun HTTP server. The worker does not bind `PORT` or accept `POST /order`; predictions reach trading directly from the Python CLI. Python may include both `models` and `predictions_by_model`; Bun reads `predictions_by_model` for consensus and ignores the extra array. Use `bun run start` separately when you also need the dashboard or inbound `/order` webhook. Running `start` and one `worker` together is supported: only the worker launches Python. If you accidentally start a second worker for the same project, it exits with a clear message instead of running another predictor/trader.
+Use `bun run worker` to run the Python predictor, database persistence, UT Bot, settlement, and order execution without starting the Bun HTTP server. The worker does not bind `PORT` or accept `POST /order`; predictions reach trading directly from the Python CLI. Bun reads the single prediction in predictions_by_model. Use `bun run start` separately when you also need the dashboard or inbound `/order` webhook. Running `start` and one `worker` together is supported: only the worker launches Python. If you accidentally start a second worker for the same project, it exits with a clear message instead of running another predictor/trader.
 
 For a local background run, use `nohup bun run worker >> worker.log 2>&1 &`. In deployment, configure `bun run worker` as an always-on worker process with automatic restarts and no HTTP port or web health check. Use `bun start` when you need the dashboard or HTTP routes.
 
@@ -165,6 +165,5 @@ curl -X POST http://localhost:3000/order \
 | `API_TOKEN` | Optional Bearer token; if blank, `POST /order` is disabled with HTTP 503 |
 | `PYTHON_PROJECT_PATH` | Absolute path to the independent Python prediction project |
 | `PYTHON_EXECUTABLE` | Absolute path to that project's Python interpreter |
-| `LIVE_PREDICTIONS_MODEL_ALLOWLIST` | Comma-separated model names to accept; blank accepts all |
 
 > **Insufficient allowance error?** Set `AUTO_APPROVE=true` in `.env` or manually approve USDT spend for your wallet on-chain.

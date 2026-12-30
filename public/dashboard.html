@@ -121,7 +121,10 @@
               </button>
             </div>
           </div>
-          <div class="filter-row trade-filter-row" aria-label="Trading table filters">
+          <div
+            class="filter-row trade-filter-row"
+            aria-label="Trading table filters"
+          >
             <label class="trade-filter-control">
               <span class="filter-label">Snapshot:</span>
               <select id="trading-filter-snapshot" class="log-input">
@@ -150,7 +153,9 @@
                 <option value="UNFILLED">Unfilled</option>
               </select>
             </label>
-            <button class="btn btn-sm btn-ghost" id="trading-filter-clear">Clear filters</button>
+            <button class="btn btn-sm btn-ghost" id="trading-filter-clear">
+              Clear filters
+            </button>
           </div>
           <div class="cards" id="trading-stats"></div>
           <div class="calib" id="trading-calib"></div>
@@ -371,7 +376,9 @@
 
           <div class="perf-tables">
             <div class="perf-section" id="perf-exit-policy-section">
-              <div class="perf-section-head"><h3>Paper exit policy comparison</h3></div>
+              <div class="perf-section-head">
+                <h3>Paper exit policy comparison</h3>
+              </div>
               <div id="perf-exit-policy" class="calib">Loading comparison…</div>
             </div>
             <div class="perf-section" id="perf-calib-section">
@@ -404,6 +411,70 @@
               </div>
             </div>
 
+            <div class="perf-section" id="daily-stop-section">
+              <div class="perf-section-head">
+                <h3>Daily Stop Simulation</h3>
+                <span>Settled P&amp;L by UTC day</span>
+              </div>
+              <form
+                id="daily-stop-form"
+                class="filter-row daily-stop-controls"
+                aria-label="Daily stop simulation settings"
+              >
+                <label>
+                  <span class="filter-label">Order amount (USDT)</span>
+                  <input
+                    id="daily-stop-amount"
+                    class="log-input"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    value="1"
+                    required
+                  />
+                </label>
+                <label>
+                  <span class="filter-label">Multiplier</span>
+                  <input
+                    id="daily-stop-multiplier"
+                    class="log-input"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    value="3"
+                    required
+                  />
+                </label>
+                <button class="btn btn-sm btn-ghost" type="submit">
+                  Update
+                </button>
+                <span
+                  id="daily-stop-limit"
+                  class="badge badge-market"
+                  aria-live="polite"
+                ></span>
+              </form>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Stop</th>
+                      <th>Stop trade</th>
+                      <th>Stop time UTC</th>
+                      <th>Peak P&amp;L</th>
+                      <th>Lowest P&amp;L</th>
+                      <th>End P&amp;L</th>
+                      <th>Trades</th>
+                      <th>P&amp;L if stopped</th>
+                    </tr>
+                  </thead>
+                  <tbody id="perf-daily-stop-tbody"></tbody>
+                  <tfoot id="perf-daily-stop-tfoot"></tfoot>
+                </table>
+              </div>
+            </div>
+
             <div class="perf-section">
               <div class="perf-section-head">
                 <h3>Daily Summary</h3>
@@ -418,6 +489,9 @@
                       <th>Wins</th>
                       <th>Losses</th>
                       <th>Win Rate</th>
+                      <th>Gross Win</th>
+                      <th>Gross Loss</th>
+                      <th>Profit Factor</th>
                       <th>Total P&amp;L</th>
                       <th>Avg P&amp;L / Trade</th>
                       <th>Filled USDT</th>
